@@ -23,7 +23,40 @@ html.dark body {
   --cs-shadow: 0 20px 56px rgba(0, 0, 0, 0.28);
 }
 
-/* ---------- Home banner: make the title readable over the photograph ---------- */
+/* ---------- Fixed top bar: transparent frosted glass, no red background ---------- */
+.navbar-container {
+  background: rgba(255, 255, 255, 0.44) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 10px 32px rgba(15, 23, 42, 0.08) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(22px) saturate(1.45);
+}
+
+.navbar-shrink .navbar-container {
+  background: rgba(255, 255, 255, 0.58) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+
+html.dark .navbar-container {
+  background: rgba(20, 22, 26, 0.5) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.24) !important;
+}
+
+html.dark .navbar-shrink .navbar-container {
+  background: rgba(20, 22, 26, 0.64) !important;
+}
+
+.navbar-container .right .desktop .navbar-list .navbar-item a::after {
+  background: #b08a55 !important;
+}
+
+html.dark .navbar-container .right .desktop .navbar-list .navbar-item a::after {
+  background: #e2b97f !important;
+}
+
+/* ---------- Home banner: transparent frosted glass + handwriting type ---------- */
 .home-banner-container .content {
   padding: 104px 20px 122px;
 }
@@ -33,34 +66,25 @@ html.dark body {
   max-width: min(92vw, 900px);
   padding: clamp(1.25rem, 2.6vw, 2rem) clamp(1.5rem, 5vw, 3.2rem);
   color: var(--home-banner-text-color);
-  font-family: "KaiTi", "STKaiti", "Kaiti SC", "Microsoft YaHei", serif;
-  font-size: clamp(2.5rem, 6vw, 4.2rem);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.2;
-  border: 1px solid rgba(255, 255, 255, 0.58);
+  transform: translateY(clamp(98px, 11vh, 120px));
+  border: 1px solid rgba(255, 255, 255, 0.46);
   border-radius: 30px;
-  background: linear-gradient(135deg, rgba(255, 252, 245, 0.85), rgba(255, 247, 235, 0.66));
-  box-shadow: 0 24px 60px rgba(35, 24, 14, 0.22);
-  -webkit-backdrop-filter: blur(16px) saturate(1.08);
-  backdrop-filter: blur(16px) saturate(1.08);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.12));
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.58), inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(22px) saturate(1.35);
+  text-shadow: 0 1px 14px rgba(255, 255, 255, 0.22);
 }
 
 html.dark .home-banner-container .content .description {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: linear-gradient(135deg, rgba(24, 20, 18, 0.8), rgba(24, 20, 18, 0.6));
+  border-color: rgba(255, 255, 255, 0.22);
+  background: linear-gradient(135deg, rgba(20, 22, 26, 0.34), rgba(20, 22, 26, 0.12));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.34);
 }
 
 .home-banner-container .content .description p {
-  margin-top: 0.35rem;
-  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-
-.home-banner-container .content .description p i {
-  font-size: clamp(1.05rem, 2.2vw, 1.5rem);
-  font-style: normal;
+  margin-top: 0.4rem;
 }
 
 /* ---------- Shared small pieces ---------- */
@@ -494,6 +518,25 @@ html.dark .cs-project-card {
 
   .cs-project-body {
     padding: 1.15rem 1.1rem 1.25rem;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Keep the two people centered in the frame and below the nav bar:
+     36% horizontal object-position centers the couple; the downward
+     translation puts their faces around the vertical midpoint. */
+  .home-banner-container .home-banner-background {
+    scale: 1.25 !important;
+    transform: translateY(clamp(52px, 9.15vh, 86px));
+  }
+
+  .home-banner-container .home-banner-background img {
+    object-position: 36% 50% !important;
+  }
+
+  /* The text card moves below both faces instead of covering them. */
+  .home-banner-container .content .description {
+    transform: translateY(calc(127px + 2.1vh));
   }
 }
 

@@ -317,7 +317,7 @@ footer a:hover{border-bottom-style:solid}
     <div class="tree-toolbar">
       <span id="egoTag">主人物视角</span>
       <span class="hint-desktop">左键旋转 · 右键平移 · 滚轮缩放 · 点击人物切换主视角</span>
-      <span class="hint-mobile">单指旋转 · 双指缩放/平移 · 轻点人物切换主视角</span>
+      <span class="hint-mobile">单指平移 · 双指旋转/缩放 · 轻点人物切换主视角</span>
       <span class="spacer"></span>
       <button class="mini ghost" id="btnFocus" type="button">只看直系</button>
 
@@ -328,7 +328,7 @@ footer a:hover{border-bottom-style:solid}
     <div id="treeWrap">
       <canvas id="tree" aria-label="三维族谱视图：可拖拽旋转、滚轮缩放"></canvas>
       <div id="nodeTip"></div>
-      <div class="hud">三维世系视图 · 每一世一张平板 · 拖动可旋转</div>
+      <div class="hud">三维世系视图 · 每一世一张平板 · 旋转缩放查看层次</div>
       <div id="emptyTree">
         <div class="seal" style="width:64px;height:64px;font-size:34px;border-radius:14px">族</div>
         <div>族谱画布<br>从左侧添加第一位人物（本人），<br>族谱关系线将自动生成</div>
@@ -1714,26 +1714,31 @@ const VIEW=(function(){
     ready=true;
     const pointerDist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
     const pointerCenter=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+    const normalizeAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
     cv.addEventListener('pointerdown',e=>{
-      /* 鼠标：左键旋转，中键/右键/Shift+左键平移；触屏：单指旋转，双指缩放并平移 */
+      /* 鼠标沿用原操作；触屏：单指平移，双指旋转并缩放（张开放大、合拢缩小） */
       if(e.pointerType==='mouse'&&e.button!==0&&e.button!==1&&e.button!==2) return;
       if(pointers.size>=2) return;
       if(e.button===1||e.button===2) e.preventDefault();
       try{cv.setPointerCapture(e.pointerId);}catch(err){}
-      pointers.set(e.pointerId,{
-        x:e.clientX,y:e.clientY,
-        pan:e.pointerType==='mouse'&&(e.button===1||e.button===2||e.shiftKey)
-      });
+      const isMouse=e.pointerType==='mouse';
+      const mousePan=isMouse&&(e.button===1||e.button===2||e.shiftKey);
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:isMouse?mousePan:true,tap:isMouse?!mousePan:true});
       tip.classList.remove('show');
       if(pointers.size===1){
         const p=pointers.get(e.pointerId);
-        drag={x:p.x,y:p.y,yaw:cam.yaw,pitch:cam.pitch,tx:cam.tx,ty:cam.ty,tz:cam.tz,pan:p.pan,moved:false};
+        drag={x:p.x,y:p.y,yaw:cam.yaw,pitch:cam.pitch,tx:cam.tx,ty:cam.ty,tz:cam.tz,pan:p.pan,tap:p.tap,moved:false};
         cv.style.cursor='grabbing';
       }else{
         const [a,b]=[...pointers.values()];
         const c=pointerCenter(a,b);
+        const r=cv.getBoundingClientRect();
         drag=null;
-        pinch={d:Math.max(1,pointerDist(a,b)),cx:c.x,cy:c.y,moved:false};
+        pinch={
+          d0:Math.max(1,pointerDist(a,b)),angle0:Math.atan2(b.y-a.y,b.x-a.x),
+          cx0:c.x,cy0:c.y,zx:c.x-r.left,zy:c.y-r.top,
+          yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,tx:cam.tx,ty:cam.ty,tz:cam.tz,moved:false
+        };
         if(hoverId){hoverId=null;draw();}
       }
     });
@@ -1746,16 +1751,25 @@ const VIEW=(function(){
       if(pinch&&pointers.size>=2){
         const [a,b]=[...pointers.values()].slice(0,2);
         const d=Math.max(1,pointerDist(a,b));
+        const angle=Math.atan2(b.y-a.y,b.x-a.x);
         const c=pointerCenter(a,b);
-        const r=cv.getBoundingClientRect();
-        if(Math.abs(d-pinch.d)>1.2||Math.hypot(c.x-pinch.cx,c.y-pinch.cy)>1.2) pinch.moved=true;
+        const dDelta=d-pinch.d0;
+        const aDelta=normalizeAngle(angle-pinch.angle0);
+        const cDelta=Math.hypot(c.x-pinch.cx0,c.y-pinch.cy0);
+        if(Math.abs(dDelta)>1.2||Math.abs(aDelta)>0.018||cDelta>1.2) pinch.moved=true;
         if(pinch.moved){
-          if(Math.abs(d-pinch.d)>0.01) zoomAt(c.x-r.left,c.y-r.top,pinch.d/d);
-          panByScreen(c.x-pinch.cx,c.y-pinch.cy,FOCAL/cam.dist);
+          /* 每次都从双指按下时的相机状态重算，避免两个 pointermove 先后到达时误差累积。 */
+          cam.yaw=pinch.yaw; cam.pitch=pinch.pitch; cam.dist=pinch.dist;
+          cam.tx=pinch.tx; cam.ty=pinch.ty; cam.tz=pinch.tz;
+          /* 手指张开 → d 变大 → 放大；手指合拢 → d 变小 → 缩小 */
+          const factor=d/pinch.d0;
+          if(Math.abs(factor-1)>0.001) zoomAt(pinch.zx,pinch.zy,factor);
+          /* 双指一起拖动时旋转视角；两指相对转动（旋转手势）同样改变水平角 */
+          cam.yaw=pinch.yaw+(c.x-pinch.cx0)*0.0055-aDelta;
+          cam.pitch=clamp(pinch.pitch+(c.y-pinch.cy0)*0.0045,-0.55,1.30);
           navigated=true;
           draw();
         }
-        pinch.d=d; pinch.cx=c.x; pinch.cy=c.y;
         return;
       }
       if(!drag){
@@ -1785,16 +1799,16 @@ const VIEW=(function(){
       pointers.delete(e.pointerId);
       if(pointers.size<2) pinch=null;
       if(pointers.size===1){
-        /* 双指抬起一指后，用剩下那一指继续旋转，但不要误判成一次点击。 */
+        /* 双指抬起一指后，用剩下那一指继续平移，但不要误判成一次点击。 */
         const p=[...pointers.values()][0];
-        drag={x:p.x,y:p.y,yaw:cam.yaw,pitch:cam.pitch,tx:cam.tx,ty:cam.ty,tz:cam.tz,pan:p.pan,moved:true};
+        drag={x:p.x,y:p.y,yaw:cam.yaw,pitch:cam.pitch,tx:cam.tx,ty:cam.ty,tz:cam.tz,pan:p.pan,tap:false,moved:true};
         return;
       }
       if(pointers.size===0){
         const d=drag;
         drag=null; pinch=null;
         cv.style.cursor='grab';
-        if(d&&!d.moved&&!d.pan&&!hadPinch){
+        if(d&&!d.moved&&d.tap&&!hadPinch){
           const pt=canvasPoint(e);
           const hit=pick(pt.x,pt.y);
           if(hit) selectEgo(hit);
@@ -1835,6 +1849,8 @@ const VIEW=(function(){
     onResize:function(){ syncSize(); if(navigated) draw(); else fit(); },
     zoom:zoom,
     reset:function(){ cam.yaw=DEF.yaw; cam.pitch=DEF.pitch; fit(); },
+    /* Read-only camera snapshot used by automated gesture checks. */
+    camera:function(){ return {yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,tx:cam.tx,ty:cam.ty,tz:cam.tz}; },
     /* 按树的横向规模推算合适的导出倍率：
        目标画布宽 ≈ 树宽的 0.85 倍，这样每个节点都有足够像素容纳文字 */
     exportScaleFor:function(maxK){
