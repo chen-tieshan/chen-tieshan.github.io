@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="keywords" content="移动端适配,触控手势,Pointer Events,XSS,localStorage,单页应用">
+    
+    
+    <meta name="author" content="陈铁山">
+    
+    <!-- Completely eliminate flash of wrong theme -->
+    <script>
+        (function() {
+            const THEME_KEY = "REDEFINE-THEME-STATUS";
+            const DARK = "dark", LIGHT = "light";
+            
+            // Get preferred theme
+            function getTheme() {
+                try {
+                    const saved = localStorage.getItem(THEME_KEY);
+                    if (saved) {
+                        const { isDark } = JSON.parse(saved);
+                        return isDark ? DARK : LIGHT;
+                    }
+                } catch (e) {}
+                
+                return matchMedia("(prefers-color-scheme: dark)").matches ? DARK : LIGHT;
+            }
+            
+            // Apply theme to document
+            function applyTheme(theme) {
+                const isDark = theme === DARK;
+                const root = document.documentElement;
+                
+                // Set classes for compatibility
+                root.classList.add(theme);
+                root.classList.remove(isDark ? LIGHT : DARK);
+                root.style.colorScheme = theme;
+            }
+            
+            // Initial application
+            const theme = getTheme();
+            applyTheme(theme);
+            
+            // Listen for system preference changes
+            matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ({ matches }) => {
+                // Only update if using system preference (no localStorage entry)
+                if (!localStorage.getItem(THEME_KEY)) {
+                    applyTheme(matches ? DARK : LIGHT);
+                }
+            });
+            
+            // Set body classes ASAP (before DOMContentLoaded)
+            (function() {
+                const addBodyClass = () => {
+                    const b = document.body;
+                    if (!b) return false;
+                    b.classList.add(theme + "-mode");
+                    return true;
+                };
+
+                // Try immediately
+                if (addBodyClass()) return;
+
+                // Observe until body exists
+                const mo = new MutationObserver(() => {
+                    if (addBodyClass()) mo.disconnect();
+                });
+                mo.observe(document.documentElement, { childList: true, subtree: true });
+            })();
+        })();
+    </script>
+    
+    <!-- preconnect -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    
+    <!--- Seo Part-->
+    
+    <link rel="canonical" href="https://www.chentieshan.top/posts/static-app-mobile-checklist/"/>
+    <meta name="robots" content="index,follow">
+    <meta name="googlebot" content="index,follow">
+    <meta name="revisit-after" content="1 days">
+    
+    
+        
+        <meta name="description" content="记录个人项目、工程实践与技术思考。这里展示可以直接使用的作品，也分享把想法做成工具的过程。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="单页应用上线前的最后一公里：移动端、触控与数据安全">
+<meta property="og:url" content="https://www.chentieshan.top/posts/static-app-mobile-checklist/index.html">
+<meta property="og:site_name" content="山琦壮壮Ya">
+<meta property="og:description" content="记录个人项目、工程实践与技术思考。这里展示可以直接使用的作品，也分享把想法做成工具的过程。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://www.chentieshan.top/images/posts/static-app-mobile-cover.png">
+<meta property="article:published_time" content="2026-12-27T08:50:00.000Z">
+<meta property="article:modified_time" content="2026-12-27T08:50:00.000Z">
+<meta property="article:author" content="陈铁山">
+<meta property="article:tag" content="JavaScript">
+<meta property="article:tag" content="交互设计">
+<meta property="article:tag" content="数据安全">
+<meta property="article:tag" content="移动端">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://www.chentieshan.top/images/posts/static-app-mobile-cover.png">
+    
+    
+    <!--- Icon Part-->
+    <link rel="icon" type="image/png" href="/images/favicon.png" sizes="192x192">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.png">
+    <meta name="theme-color" content="#A31F34">
+    <link rel="shortcut icon" href="/images/favicon.png">
+    <!--- Page Info-->
+    
+    <title>
+        
+            单页应用上线前的最后一公里：移动端、触控与数据安全 | 山琦壮壮Ya
+        
+    </title>
+
+    
+<link rel="stylesheet" href="/fonts/Chillax/chillax.css">
+
+
+    <!--- Inject Part-->
+    
+        
+            
+                
+                    <link rel="alternate" type="application/atom+xml" title="山琦壮壮Ya · 项目与技术笔记" href="/atom.xml">
+                
+    
+
+    
+<link rel="stylesheet" href="/css/style.css">
+
+
+    
+        
+<link rel="stylesheet" href="/css/build/tailwind.css">
+
+    
+
+    
+<link rel="stylesheet" href="/fonts/GeistMono/geist-mono.css">
+
+    
+<link rel="stylesheet" href="/fonts/Geist/geist.css">
+
+    <!--- Font Part-->
+    
+    
+    
+    
+    
+    
+
+    <script id="hexo-configurations">
+    window.config = {"hostname":"www.chentieshan.top","root":"/","language":"zh-CN","path":"search.json"};
+    window.theme = {"articles":{"style":{"font_size":"16px","line_height":1.75,"image_border_radius":"14px","image_alignment":"center","image_caption":false,"link_icon":true,"delete_mask":false,"title_alignment":"left","headings_top_spacing":{"h1":"3.2rem","h2":"2.4rem","h3":"1.9rem","h4":"1.6rem","h5":"1.4rem","h6":"1.3rem"}},"word_count":{"enable":true,"count":true,"min2read":true},"author_label":{"enable":false,"auto":false,"list":[]},"code_block":{"copy":true,"style":"mac","highlight_theme":{"light":"github","dark":"vs2015"},"font":{"enable":false,"family":null,"url":null}},"toc":{"enable":true,"max_depth":3,"number":false,"expand":false,"init_open":false},"copyright":{"enable":true,"default":"cc_by_nc_sa"},"lazyload":true,"pangu_js":false,"recommendation":{"enable":false,"title":"推荐阅读","limit":3,"mobile_limit":2,"placeholder":"/images/wallhaven-wqery6-light.webp","skip_dirs":[]}},"colors":{"primary":"#A31F34","secondary":null,"default_mode":"light"},"global":{"fonts":{"chinese":{"enable":false,"family":null,"url":null},"english":{"enable":false,"family":null,"url":null},"title":{"enable":false,"family":null,"url":null}},"content_max_width":"1040px","sidebar_width":"210px","hover":{"shadow":true,"scale":true},"scroll_progress":{"bar":false,"percentage":true},"website_counter":{"url":"https://cn.vercount.one/js","enable":false,"site_pv":true,"site_uv":true,"post_pv":true},"single_page":true,"preloader":{"enable":false,"custom_message":null},"side_tools":{"gear_rotation":true,"auto_expand":true},"open_graph":{"enable":true,"image":"/images/og-cover.png","description":"记录个人项目、工程实践与技术思考。这里展示可以直接使用的作品，也分享把想法做成工具的过程。"},"google_analytics":{"enable":false,"id":null}},"home_banner":{"enable":true,"style":"static","image":{"light":"/images/hero-coast-light.jpg","dark":"/images/hero-coast-dark.jpg"},"title":"山琦壮壮Ya","subtitle":{"text":["陈铁山的项目与技术笔记","把想法做成可用的工具","记录项目，也记录解决问题的方法"],"hitokoto":{"enable":false,"show_author":false,"api":"https://v1.hitokoto.cn"},"typing_speed":100,"backing_speed":80,"starting_delay":500,"backing_delay":1500,"loop":true,"smart_backspace":true},"text_color":{"light":"#16202a","dark":"#f7f2e8"},"text_style":{"title_size":"4.2rem","subtitle_size":"1.5rem","line_height":1.25},"custom_font":{"enable":false,"family":null,"url":null},"social_links":{"enable":true,"style":"center","links":[{"icon":"fa-brands fa-github","url":"https://github.com/go550247427-gif"},{"icon":"fa-solid fa-at","url":"mailto:go550247427@gmail.com"},{"icon":"fa-solid fa-rss","url":"/atom.xml"}],"qrs":[]}},"plugins":{"feed":{"enable":true},"aplayer":{"enable":false,"type":"fixed","audios":[{"name":"風になる","artist":"辻亚弥乃","url":"https://lc-sycdn.kuwo.cn/4098eea24596ac8cfd256c9a004e152c/69a8399b/resource/n3/37/86/2391458889.mp3# audio url","cover":"https://img2.kuwo.cn/star/albumcover/120/71/64/2420818753.jpg# audio cover url","lrc":null}]},"mermaid":{"enable":false,"version":"11.4.1","theme":{"light":"default","dark":"dark"}}},"version":"2.9.0","navbar":{"auto_hide":false,"color":{"left":"#8f1d20","right":"#b45309","transparency":76},"width":{"home":"1200px","pages":"1000px"},"links":{"首页":{"path":"/","icon":"fa-regular fa-house"},"项目":{"path":"/projects/","icon":"fa-regular fa-folder-open"},"归档":{"path":"/archives/","icon":"fa-regular fa-archive"},"关于":{"path":"/about/","icon":"fa-regular fa-user"},"GitHub":{"path":"https://github.com/go550247427-gif","icon":"fa-brands fa-github"}},"search":{"enable":true,"preload":true}},"page_templates":{"friends_column":2,"tags_style":"blur","masonry":{"batch_size":12,"initial_batch_size":24}},"home":{"sidebar":{"enable":true,"position":"left","first_item":"menu","announcement":"你好，我是陈铁山。<br>这里记录项目、技术，以及把想法做成工具的过程。","show_on_mobile":true,"links":{"项目":{"path":"/projects/","icon":"fa-regular fa-folder-open"},"归档":{"path":"/archives/","icon":"fa-regular fa-archive"},"关于":{"path":"/about/","icon":"fa-regular fa-user"},"RSS":{"path":"/atom.xml","icon":"fa-solid fa-rss"}}},"article_date_format":"auto","excerpt_length":180,"categories":{"enable":true,"limit":3},"tags":{"enable":true,"limit":3}},"footer":{"runtime":true,"icon":"<i class=\"fa-solid fa-heart fa-beat\" style=\"--fa-animation-duration: 0.5s; color: #f54545\"></i>","start":"2026/3/4 20:51:28","statistics":true,"customize":"记录项目，也记录方法。","icp":{"enable":false,"number":null,"url":null}},"footerStart":"2026/3/4 20:51:28","mermaid":{"style":{"light":"default","dark":"dark"}}};
+    window.lang_ago = {"second":"%s 秒前","minute":"%s 分钟前","hour":"%s 小时前","day":"%s 天前","week":"%s 周前","month":"%s 个月前","year":"%s 年前"};
+    window.i18n = {"search":"站内搜索您需要的内容...","toc":"目录","prev":"上一页","next":"下一页","prev_posts":"上一篇","next_posts":"下一篇","page":"第 %d 页","recent_posts":"最新文章","share":"分享","powered_by":"由 %s 驱动","theme":"主题","rss_feed":"RSS Feed","category":"分类","categories":"分类","tag":"标签","tags":"标签","post":"文章","posts":"文章","tagcloud":"标签云","comment":"评论","comments":"评论","top":"置顶","sticky":"置顶","go-back-home":"回到首页","masonry_loading":"照片加载中...","image_viewer":"图片查看器","close":"关闭","exif":{"title":"EXIF","cards":{"camera":"相机","lens":"镜头","exposure":"曝光","other":"其他"},"fields":{"make":"品牌","model":"机型","date_taken":"拍摄时间","lens_model":"镜头","focal_length":"焦距","focus_mode":"对焦模式","shutter":"快门","aperture":"光圈","iso":"感光度","exposure_program":"曝光程序","exposure_compensation":"曝光补偿","metering_mode":"测光模式","flash":"闪光灯","white_balance":"白平衡","latitude":"纬度","longitude":"经度","altitude":"海拔"},"status":{"loading":"加载中...","no_exif":"无 EXIF 信息","library_missing":"EXIF 库未加载","image_source_missing":"图片地址不可用","unavailable":"EXIF 不可用（可能被 CORS 阻止或缺少元数据）","flag_unavailable":"EXIF 不可用"}},"home":"首页","archive":"归档","archives":"归档","about":"关于","links":"链接","link":"链接","friends":"友情链接","friend":"友情链接","timeline":"时间轴","shuoshuo":"说说","bookmarks":"书签","site_uv":"访问人数","site_pv":"总访问量","read_more":"阅读全文","wordcount":"字","min2read":"分钟","changelog":"更新日志","status":"状态","runtime":"博客已运行","days":"天","hours":"小时","minutes":"分钟","seconds":"秒","optimized_by":"并由 Evan 进行优化","rights":"版权所有","site_posts":"共撰写了 %s 篇文章","site_wordcount":"共 %s 字","copyright":{"title":"标题","author":"作者","link":"链接","create_time":"创建于","update_time":"更新于","license_title":"版权声明","license_content":"本文章采用 %s 进行许可。","all_rights_reserved":"版权所有 &#169 %s，禁止转载。","public_domain":"本文为公有领域作品，可自由转载、引用。"},"ago":{"second":"%s 秒前","minute":"%s 分钟前","hour":"%s 小时前","day":"%s 天前","week":"%s 周前","month":"%s 个月前","year":"%s 年前"},"create_time":"创建","update_time":"更新","expired":"这篇文章最后更新于 %s 天前，内容可能已经过时。"};
+    window.data = {"masonry":false};
+  </script>
+    
+    <!--- Fontawesome Part-->
+    
+<link rel="stylesheet" href="/fontawesome/fontawesome.min.css">
+
+    
+<link rel="stylesheet" href="/fontawesome/brands.min.css">
+
+    
+<link rel="stylesheet" href="/fontawesome/solid.min.css">
+
+    
+<link rel="stylesheet" href="/fontawesome/regular.min.css">
+
+    
+    
+    
+    
+    <!-- Site-specific presentation, loaded after the theme styles. -->
+    <link rel="stylesheet" href="/css/custom.css">
+<meta name="generator" content="Hexo 8.1.1"></head>
+
+
+<body>
+	<div class="progress-bar-container">
+	
+
+	
+	<span class="pjax-progress-bar"></span>
+	<!--        <span class="swup-progress-icon">-->
+	<!--            <i class="fa-solid fa-circle-notch fa-spin"></i>-->
+	<!--        </span>-->
+	
+</div>
+
+<main class="page-container" id="swup">
+
+	
+
+	<div class="main-content-container flex flex-col justify-between min-h-dvh">
+		<div class="main-content-header">
+			<header class="navbar-container px-6 md:px-12">
+    <div class="navbar-content transition-navbar ">
+        <div class="left">
+            
+                <a class="logo-image h-8 w-8 sm:w-10 sm:h-10 mr-3" href="/">
+                    <img src="/images/logo.svg" class="w-full h-full rounded-xs" alt="山琦壮壮Ya">
+                </a>
+            
+            <a class="logo-title" href="/">
+                
+                山琦壮壮Ya
+                
+            </a>
+        </div>
+
+        <div class="right">
+            <!-- PC -->
+            <div class="desktop">
+                <ul class="navbar-list">
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/"
+                                        >
+                                    <i class="fa-regular fa-house fa-fw"></i>
+                                    首页
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/projects/"
+                                        >
+                                    <i class="fa-regular fa-folder-open fa-fw"></i>
+                                    项目
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/archives/"
+                                        >
+                                    <i class="fa-regular fa-archive fa-fw"></i>
+                                    归档
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/about/"
+                                        >
+                                    <i class="fa-regular fa-user fa-fw"></i>
+                                    关于
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   target="_blank" rel="noopener" href="https://github.com/go550247427-gif"
+                                        >
+                                    <i class="fa-brands fa-github fa-fw"></i>
+                                    GITHUB
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                    
+                        <li class="navbar-item search search-popup-trigger">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </li>
+                    
+                </ul>
+            </div>
+            <!-- Mobile -->
+            <div class="mobile">
+                
+                    <div class="icon-item search search-popup-trigger"><i class="fa-solid fa-magnifying-glass"></i>
+                    </div>
+                
+                <div class="icon-item navbar-bar">
+                    <div class="navbar-bar-middle"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile sheet -->
+    <div class="navbar-drawer h-dvh w-full absolute top-0 left-0 bg-background-color flex flex-col justify-between">
+        <ul class="drawer-navbar-list flex flex-col px-4 justify-center items-start">
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/"
+                        >
+                            <span>
+                                首页
+                            </span>
+                            
+                                <i class="fa-regular fa-house fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/projects/"
+                        >
+                            <span>
+                                项目
+                            </span>
+                            
+                                <i class="fa-regular fa-folder-open fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/archives/"
+                        >
+                            <span>
+                                归档
+                            </span>
+                            
+                                <i class="fa-regular fa-archive fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/about/"
+                        >
+                            <span>
+                                关于
+                            </span>
+                            
+                                <i class="fa-regular fa-user fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           target="_blank" rel="noopener" href="https://github.com/go550247427-gif"
+                        >
+                            <span>
+                                GITHUB
+                            </span>
+                            
+                                <i class="fa-brands fa-github fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+
+            
+            
+                
+                    
+                    
+                    
+                    
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full active"
+                           href="/atom.xml"
+                        >
+                            <span>RSS</span>
+                            <i class="fa-solid fa-rss fa-sm fa-fw"></i>
+                        </a>
+                    </li>
+                
+            
+        </ul>
+
+        <div class="statistics flex justify-around my-2.5">
+    <a class="item tag-count-item flex flex-col justify-center items-center w-20" href="/tags">
+        <div class="number text-2xl sm:text-xl text-second-text-color font-semibold">11</div>
+        <div class="label text-third-text-color text-sm">标签</div>
+    </a>
+    <a class="item tag-count-item flex flex-col justify-center items-center w-20" href="/categories">
+        <div class="number text-2xl sm:text-xl text-second-text-color font-semibold">3</div>
+        <div class="label text-third-text-color text-sm">分类</div>
+    </a>
+    <a class="item tag-count-item flex flex-col justify-center items-center w-20" href="/archives">
+        <div class="number text-2xl sm:text-xl text-second-text-color font-semibold">3</div>
+        <div class="label text-third-text-color text-sm">文章</div>
+    </a>
+</div>
+    </div>
+
+    <div class="window-mask"></div>
+
+</header>
+
+		</div>
+
+		<div class="main-content-body transition-fade-up">
+			
+
+			<div class="main-content">
+				<div class="post-page-container flex relative justify-between box-border w-full h-full">
+	<div class="article-content-container">
+
+		<div class="article-title relative w-full">
+			
+			
+			
+			<img src="/images/posts/static-app-mobile-cover.png" alt="单页应用上线前的最后一公里：移动端、触控与数据安全" class="w-full h-60 sm:h-72 md:h-80 object-cover sm:rounded-t-large dark:brightness-75" />
+			
+			<div class="w-full flex items-center absolute bottom-0 justify-start">
+				<h1 class="article-title-cover text-center mx-6 my-6 text-second-text-color bg-background-color-transparent px-4 py-3 text-3xl sm:text-4xl md:text-5xl font-semibold backdrop-blur-lg rounded-xl border border-border-color ">单页应用上线前的最后一公里：移动端、触控与数据安全</h1>
+			</div>
+			
+		</div>
+
+		
+		<div class="article-header flex flex-row gap-2 items-center px-2 sm:px-6 md:px-8">
+			<div class="avatar w-[46px] h-[46px] shrink-0 rounded-medium border border-border-color p-px">
+				<img src="/images/avatar.png" alt="陈铁山">
+			</div>
+			<div class="info flex flex-col justify-between">
+				<div class="author flex items-center">
+					<span class="name text-default-text-color text-lg font-semibold">陈铁山</span>
+					
+				</div>
+				<div class="meta-info">
+					<div class="article-meta-info">
+    <span class="article-date article-meta-item">
+        <i class="fa-regular fa-pen-fancy"></i>&nbsp;
+        <span class="desktop">2026-12-27 16:50</span>
+        <span class="mobile">2026-12-27 16:50</span>
+        <span class="hover-info">创建</span>
+    </span>
+    
+        <span class="article-date article-meta-item">
+            <i class="fa-regular fa-wrench"></i>&nbsp;
+            <span class="desktop">2026-12-27 16:50</span>
+            <span class="mobile">2026-12-27 16:50</span>
+            <span class="hover-info">更新</span>
+        </span>
+    
+
+    
+        <span class="article-categories article-meta-item">
+            <i class="fa-regular fa-folders"></i>&nbsp;
+            <ul>
+                
+                
+                    
+                        
+                        <li>
+                            <a href="/categories/%E5%89%8D%E7%AB%AF/">前端</a>&nbsp;
+                        </li>
+                    
+                    
+                
+            </ul>
+        </span>
+    
+    
+        <span class="article-tags article-meta-item">
+            <i class="fa-regular fa-tags"></i>&nbsp;
+            <ul>
+                
+                    <li>
+                        <a href="/tags/JavaScript/">JavaScript</a>&nbsp;
+                    </li>
+                
+                    <li>
+                        | <a href="/tags/%E7%A7%BB%E5%8A%A8%E7%AB%AF/">移动端</a>&nbsp;
+                    </li>
+                
+                    <li>
+                        | <a href="/tags/%E4%BA%A4%E4%BA%92%E8%AE%BE%E8%AE%A1/">交互设计</a>&nbsp;
+                    </li>
+                
+                    <li>
+                        | <a href="/tags/%E6%95%B0%E6%8D%AE%E5%AE%89%E5%85%A8/">数据安全</a>&nbsp;
+                    </li>
+                
+            </ul>
+        </span>
+    
+
+    
+    
+        <span class="article-wordcount article-meta-item">
+            <i class="fa-regular fa-typewriter"></i>&nbsp;<span>2,558 字</span>
+        </span>
+    
+    
+        <span class="article-min2read article-meta-item">
+            <i class="fa-regular fa-clock"></i>&nbsp;<span>9 分钟</span>
+        </span>
+    
+    
+</div>
+
+				</div>
+			</div>
+		</div>
+		
+
+		
+
+
+		<div class="article-content markdown-body px-2 sm:px-6 md:px-8 pb-8">
+			<div class="cs-contact-row">
+  <a class="cs-btn cs-btn--primary" href="/projects/genealogy/" target="_blank" rel="noopener noreferrer" data-no-swup>打开文中应用 →</a>
+  <a class="cs-btn cs-btn--ghost" href="/posts/genealogy-kinship-calculator/">阅读项目原理解析</a>
+</div>
+
+<p><a href="/projects/genealogy/">基因族谱</a>最初是一个面向桌面浏览器的单页工具：左侧添加人物，中间是三维世系画布，右侧是主人物信息和相似度列表。在 1440 像素宽、有鼠标和滚轮的屏幕上，它可以正常工作。</p>
+<p>但把它放到博客上供人使用之前，我在 390 像素宽的手机视口里打开了一次：页面横向溢出，标题被挤成竖排，三栏互相挤压，画布没有缩放和平移之外的操作方式。桌面端“能用”不等于公众“能用”。这篇记录的就是上线前的最后一公里。</p>
+<h2 id="一、先测量，再改布局"><a href="#一、先测量，再改布局" class="headerlink" title="一、先测量，再改布局"></a>一、先测量，再改布局</h2><p>我做的第一件事不是改 CSS，而是用无头浏览器在 1440 × 1000 和 390 × 844 两个视口下读取布局数据：</p>
+<div class="code-container" data-rel="Js"><figure class="iseeu highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">&#123;</span><br><span class="line">  <span class="attr">innerWidth</span>: <span class="number">390</span>,</span><br><span class="line">  <span class="attr">innerHeight</span>: <span class="number">844</span>,</span><br><span class="line">  <span class="attr">scrollWidth</span>: <span class="number">504</span>,</span><br><span class="line">  <span class="attr">scrollHeight</span>: <span class="number">1248</span></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure></div>
+
+<p><code>scrollWidth</code> 比视口宽了 114 像素，这是横向溢出的直接证据。截图里也能看到：头部按钮被压成竖条，主区域的三栏在手机宽度下被强制塞进一行。</p>
+<p>问题的根源是桌面布局假设了足够的横向空间：<code>main</code> 是三列 flex，两个侧栏各有固定宽度，画布依赖父容器高度。手机上并不是“字体小一点”就能解决，而是需要重新决定信息顺序。</p>
+<h3 id="移动端不是缩小版桌面"><a href="#移动端不是缩小版桌面" class="headerlink" title="移动端不是缩小版桌面"></a>移动端不是缩小版桌面</h3><p>对族谱工具来说，最重要的信息是“三维族谱图”，其次是当前主人物的信息和亲缘关系，最后才是添加人物的表单和成员列表。因此，我把 960 像素以下的布局改成：</p>
+<ol>
+<li>头部按钮允许换行；</li>
+<li><code>main</code> 改为纵向排列；</li>
+<li>通过 CSS <code>order</code> 把树图面板提到最前，右侧主人物&#x2F;相似度面板居中，左侧添加表单和成员列表放到最后；</li>
+<li>页面高度改为自适应，不再强制占满一屏；</li>
+<li>成员列表和相似度列表各自拥有独立的最大高度，避免 77 个人把页面拉得过长；</li>
+<li>树图面板使用 <code>height: clamp(...)</code> 这类明确的高度，而不是依赖一个已经塌缩的 flex 父容器。</li>
+</ol>
+<p>核心规则可以简化成这样：</p>
+<div class="code-container" data-rel="Css"><figure class="iseeu highlight css"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">@media</span> (<span class="attribute">max-width</span>: <span class="number">960px</span>) &#123;</span><br><span class="line">  <span class="selector-tag">html</span>, <span class="selector-tag">body</span> &#123; <span class="attribute">height</span>: auto; &#125;</span><br><span class="line">  <span class="selector-tag">main</span> &#123; <span class="attribute">flex-direction</span>: column; &#125;</span><br><span class="line">  <span class="selector-tag">aside</span> &#123; <span class="attribute">width</span>: <span class="number">100%</span> <span class="meta">!important</span>; <span class="attribute">overflow</span>: visible; &#125;</span><br><span class="line">  <span class="selector-id">#treePanel</span> &#123; <span class="attribute">order</span>: <span class="number">1</span>; <span class="attribute">height</span>: <span class="number">68vh</span>; <span class="attribute">min-height</span>: <span class="number">520px</span>; &#125;</span><br><span class="line">  <span class="selector-tag">aside</span><span class="selector-id">#right</span> &#123; <span class="attribute">order</span>: <span class="number">2</span>; &#125;</span><br><span class="line">  <span class="selector-tag">aside</span><span class="selector-id">#left</span> &#123; <span class="attribute">order</span>: <span class="number">3</span>; &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure></div>
+
+<p>桌面端的三栏布局没有被改动，移动端则变成一条从上到下的阅读流。改造后，390 像素视口的 <code>scrollWidth</code> 回到 390，说明横向溢出已经消除。</p>
+<h3 id="画布要跟着容器一起变尺寸"><a href="#画布要跟着容器一起变尺寸" class="headerlink" title="画布要跟着容器一起变尺寸"></a>画布要跟着容器一起变尺寸</h3><p>Canvas 的显示尺寸由 CSS 决定，绘制缓冲区则由脚本设置。布局从“剩余空间撑开”改为“固定视口高度”后，需要确保画布尺寸同步逻辑仍然生效。</p>
+<p>应用的做法是：窗口大小变化时触发 <code>resize</code>，重新计算 Canvas 的 CSS 尺寸与 <code>devicePixelRatio</code>，再重新布局并适配镜头。如果用户已经手动旋转或缩放过，就只重绘、不强行重置镜头；如果用户还没操作过，则自动重新取景，保证所有人物都在可视范围内。</p>
+<h2 id="二、没有鼠标时怎么操作"><a href="#二、没有鼠标时怎么操作" class="headerlink" title="二、没有鼠标时怎么操作"></a>二、没有鼠标时怎么操作</h2><p>原来的画布只处理鼠标事件：</p>
+<ul>
+<li>左键拖动旋转；</li>
+<li>中键或右键拖动平移；</li>
+<li>滚轮缩放；</li>
+<li>单击节点切换主人物。</li>
+</ul>
+<p>手机上这些操作都不存在。只保留“放大 &#x2F; 缩小 &#x2F; 适应视图”按钮可以用，但交互很别扭，尤其是无法平移和旋转时。</p>
+<h3 id="用-Pointer-Events-统一输入"><a href="#用-Pointer-Events-统一输入" class="headerlink" title="用 Pointer Events 统一输入"></a>用 Pointer Events 统一输入</h3><p>现代浏览器已经用 Pointer Events 统一了鼠标、触控笔和手指。我在画布上维护一个当前按下的指针表 <code>pointers</code>：</p>
+<ul>
+<li>只有一个指针时，按原来的逻辑旋转或平移；</li>
+<li>同时有两个指针时，记录两指之间的距离和中心点；</li>
+<li>两指距离变大时调用按锚点缩放的 <code>zoomAt</code>；</li>
+<li>两指中心移动时调用相机平移，让内容跟随手指移动；</li>
+<li>两指手势结束后，不要把一次捏合误判为一次点击，因此不再触发“切换主人物”；</li>
+<li><code>touch-action: none</code> 让浏览器把手势交给画布，而不是滚动页面。</li>
+</ul>
+<p>核心逻辑是“距离决定缩放，中心决定平移”：</p>
+<div class="code-container" data-rel="Js"><figure class="iseeu highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> d = <span class="title function_">distance</span>(a, b);</span><br><span class="line"><span class="keyword">const</span> c = <span class="title function_">center</span>(a, b);</span><br><span class="line"></span><br><span class="line"><span class="title function_">zoomAt</span>(c.<span class="property">x</span>, c.<span class="property">y</span>, previousDistance / d); <span class="comment">// 两指张开 → zoomAt 内部距离缩小 → 放大</span></span><br><span class="line"><span class="title function_">panByScreen</span>(c.<span class="property">x</span> - previousCenter.<span class="property">x</span>, c.<span class="property">y</span> - previousCenter.<span class="property">y</span>, <span class="variable constant_">FOCAL</span> / cam.<span class="property">dist</span>);</span><br></pre></td></tr></table></figure></div>
+
+<p>手势的难点通常不是数学，而是状态管理：两根手指中先抬起一根后，剩下的手指应该能继续旋转，但不能被当作新的点击；双指操作期间也不能让悬浮提示继续出现。把这些边界写清楚，触控体验才会稳定。</p>
+<p>工具栏按钮仍然保留，它们是手势之外的第二条操作路径，也方便键盘用户和辅助技术使用。</p>
+<h2 id="三、把用户输入当作纯文本"><a href="#三、把用户输入当作纯文本" class="headerlink" title="三、把用户输入当作纯文本"></a>三、把用户输入当作纯文本</h2><p>这个应用会把人物姓名保存在 <code>localStorage</code>，也能从 JSON 文件导入族谱。姓名和导入文件都属于用户可控的数据，不能直接拼进 <code>innerHTML</code>。</p>
+<p>原来的列表渲染中存在这样的写法：</p>
+<div class="code-container" data-rel="Js"><figure class="iseeu highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">row.<span class="property">innerHTML</span> = <span class="string">&#x27;&lt;b&gt;&#x27;</span> + p.<span class="property">name</span> + <span class="string">&#x27;&lt;/b&gt;&#x27;</span>;</span><br></pre></td></tr></table></figure></div>
+
+<p>如果姓名是 <code>&lt;img src=x onerror=...&gt;</code>，它就可能被当作 HTML 执行。即使数据只保存在本地，导入一个来路不明的 JSON 也会触发同样的问题。</p>
+<p>改造时加了一个集中转义函数，并让所有需要拼接到 HTML 的文本都经过它：</p>
+<div class="code-container" data-rel="Js"><figure class="iseeu highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> <span class="variable constant_">ESC_MAP</span> = &#123; <span class="string">&#x27;&amp;&#x27;</span>: <span class="string">&#x27;&amp;amp;&#x27;</span>, <span class="string">&#x27;&lt;&#x27;</span>: <span class="string">&#x27;&amp;lt;&#x27;</span>, <span class="string">&#x27;&gt;&#x27;</span>: <span class="string">&#x27;&amp;gt;&#x27;</span>, <span class="string">&#x27;&quot;&#x27;</span>: <span class="string">&#x27;&amp;quot;&#x27;</span>, <span class="string">&quot;&#x27;&quot;</span>: <span class="string">&#x27;&amp;#39;&#x27;</span> &#125;;</span><br><span class="line"><span class="keyword">function</span> <span class="title function_">esc</span>(<span class="params">value</span>) &#123;</span><br><span class="line">  <span class="keyword">return</span> <span class="title class_">String</span>(value == <span class="literal">null</span> ? <span class="string">&#x27;&#x27;</span> : value).<span class="title function_">replace</span>(<span class="regexp">/[&amp;&lt;&gt;&quot;&#x27;]/g</span>, <span class="function">(<span class="params">ch</span>) =&gt;</span> <span class="variable constant_">ESC_MAP</span>[ch]);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure></div>
+
+<p>更好的做法当然是尽量用 <code>textContent</code> 和 DOM 节点直接构建内容。对于按钮、列表项这类需要结构化标记的地方，我用 <code>document.createElement</code> 创建元素，再把姓名、标题等动态文本写入 <code>textContent</code> 或属性；无法避免的 HTML 模板则统一经过 <code>esc</code>。</p>
+<h3 id="导入数据要做“体检”，而不是只看字段存在"><a href="#导入数据要做“体检”，而不是只看字段存在" class="headerlink" title="导入数据要做“体检”，而不是只看字段存在"></a>导入数据要做“体检”，而不是只看字段存在</h3><p>导入 JSON 时，除了检查 <code>persons</code> 是不是数组，还需要考虑几件事：</p>
+<ul>
+<li><strong>文件大小与规模上限</strong>：拒绝超大文件，限制人物数量，避免页面被拖死；</li>
+<li><strong>编号合法性</strong>：限制编号的字符集和长度，拒绝重复编号；</li>
+<li><strong>姓名清洗</strong>：去除控制字符、合并空白并限制长度；</li>
+<li><strong>引用清理</strong>：父母或配偶指向不存在的人时将其清空，同时去掉自引用和重复配偶；</li>
+<li><strong>空数据保护</strong>：没有有效人物时明确报错，而不是覆盖当前族谱；</li>
+<li><strong>兼容旧的本地数据</strong>：读取 <code>localStorage</code> 时也走同一套清洗逻辑，损坏的数据会被重置并提示用户。</li>
+</ul>
+<p>这类校验并不会让应用变成“绝对安全”，但它把一个静态工具从“假设输入都很好”推进到了“默认输入不可信”的基本状态。</p>
+<h2 id="四、键盘与辅助技术也需要一条路"><a href="#四、键盘与辅助技术也需要一条路" class="headerlink" title="四、键盘与辅助技术也需要一条路"></a>四、键盘与辅助技术也需要一条路</h2><p>移动端改造时，我顺手修了几处桌面端也存在的小问题：</p>
+<ul>
+<li><strong>列表项不再只是可点击的 <code>div</code></strong>：相似度列表使用真正的 <code>button</code>；成员列表则把“姓名区域”做成按钮，重命名和删除是另外两个按钮，避免嵌套交互元素；</li>
+<li><strong>状态反馈可被朗读</strong>：表单下方的结果与错误消息带有 <code>role=&quot;status&quot;</code> 和 <code>aria-live=&quot;polite&quot;</code>；</li>
+<li><strong>说明弹窗可关闭</strong>：打开后焦点移到弹窗，<code>Esc</code> 和点击遮罩都能关闭，关闭后焦点回到“说明”按钮；</li>
+<li><strong>快捷键不抢输入框的撤销</strong>：只有焦点不在输入框、下拉框或文本域中时，<code>Ctrl/Cmd + Z</code> 才触发族谱的“后退”。</li>
+</ul>
+<p>这些改动的代码量并不大，但它们决定了不使用鼠标的人能否完成同样的任务。</p>
+<h2 id="五、上线前的回归清单"><a href="#五、上线前的回归清单" class="headerlink" title="五、上线前的回归清单"></a>五、上线前的回归清单</h2><p>完成改造后，我按下面的清单逐项检查。清单不依赖具体框架，任何静态应用都可以参考：</p>
+<ol>
+<li><strong>视口</strong>：在 390、768、1440 像素宽度下确认没有横向滚动条，核心内容没有被挤压或截断；</li>
+<li><strong>手势</strong>：在触屏上单指旋转、双指缩放和平移；手势结束后不会误触节点；按钮仍然可用；</li>
+<li><strong>核心链路</strong>：新建人物、添加父母&#x2F;配偶&#x2F;子女、切换主人物、重命名、删除和撤销（后退）；</li>
+<li><strong>数据持久化</strong>：刷新后数据仍在；清空后首次访问不会再自动灌入示例；</li>
+<li><strong>导入导出</strong>：JSON 导出后再导入能恢复人物与关系；PNG 和 PDF 下载不是空文件；</li>
+<li><strong>安全</strong>：导入带 HTML 标签的姓名后，页面只显示文字，不产生额外 DOM 或脚本执行；</li>
+<li><strong>键盘与弹窗</strong>：Tab 可到达主要操作；<code>Esc</code> 关闭说明；弹窗打开时不会误触发画布快捷键；</li>
+<li><strong>资源</strong>：页面没有外部 CDN 依赖，favicon、标题和 Open Graph 指向真实站点。</li>
+</ol>
+<p>自动化可以做其中大部分，例如用无头浏览器读取 <code>scrollWidth</code>、模拟文件上传、校验下载文件头和检查注入后的 DOM。但“手机上是否顺手”最终还是要靠人工多看几遍。</p>
+<h2 id="结语"><a href="#结语" class="headerlink" title="结语"></a>结语</h2><p>把一个项目从“我做出来了”推进到“别人可以用”，往往不是增加一个热门功能，而是补齐那些容易被忽略的边界：小屏幕、没有鼠标、错误的输入、受损的本地数据、无法点击的列表。</p>
+<p>这些问题单个看都不复杂，但它们共同决定了一个工具是否值得被交到别人手里。对<a href="/projects/genealogy/">基因族谱</a>来说，这次上线前的整理至少让它在一个普通用户的手机上，也能完成从录入到查看、再到导出的完整流程。</p>
+
+		</div>
+
+		
+		<div class="post-copyright-info w-full my-8 px-2 sm:px-6 md:px-8">
+			<div class="article-copyright-info-container">
+    <ul>
+        <li><strong>标题:</strong> 单页应用上线前的最后一公里：移动端、触控与数据安全</li>
+        <li><strong>作者:</strong> 陈铁山</li>
+        <li><strong>创建于
+                :</strong> 2026-12-27 16:50:00</li>
+        
+            <li>
+                <strong>更新于
+                    :</strong> 2026-12-27 16:50:00
+            </li>
+        
+        <li>
+            <strong>链接:</strong> https://www.chentieshan.top/posts/static-app-mobile-checklist/
+        </li>
+        <li>
+            <strong>
+                版权声明:
+            </strong>
+            
+
+            
+                本文章采用 <a class="license" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-nc-sa/4.0">CC BY-NC-SA 4.0</a> 进行许可。
+            
+        </li>
+    </ul>
+</div>
+
+		</div>
+		
+
+		
+		<ul class="post-tags-box text-lg mt-1.5 flex-wrap justify-center flex md:hidden">
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/JavaScript/">#JavaScript</a>&nbsp;
+			</li>
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/%E7%A7%BB%E5%8A%A8%E7%AB%AF/">#移动端</a>&nbsp;
+			</li>
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/%E4%BA%A4%E4%BA%92%E8%AE%BE%E8%AE%A1/">#交互设计</a>&nbsp;
+			</li>
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/%E6%95%B0%E6%8D%AE%E5%AE%89%E5%85%A8/">#数据安全</a>&nbsp;
+			</li>
+			
+		</ul>
+		
+
+		
+
+		
+		<div class="article-nav my-8 flex justify-between items-center px-2 sm:px-6 md:px-8">
+			
+			<div class="article-prev border-border-color shadow-redefine-flat shadow-shadow-color-2 rounded-medium px-4 py-2 hover:shadow-redefine-flat-hover hover:shadow-shadow-color-2">
+				<a class="prev" rel="prev" href="/posts/genealogy-kinship-calculator/">
+					<span class="left arrow-icon flex justify-center items-center">
+						<i class="fa-solid fa-chevron-left"></i>
+					</span>
+					<span class="title flex justify-center items-center">
+						<span class="post-nav-title-item truncate max-w-48">基因族谱：把家谱关系变成可解释的遗传相似度</span>
+						<span class="post-nav-item">上一篇</span>
+					</span>
+				</a>
+			</div>
+			
+			
+			<div class="article-next border-border-color shadow-redefine-flat shadow-shadow-color-2 rounded-medium px-4 py-2 hover:shadow-redefine-flat-hover hover:shadow-shadow-color-2">
+				<a class="next" rel="next" href="/posts/hexo-cloudflare-pages-pipeline/">
+					<span class="title flex justify-center items-center">
+						<span class="post-nav-title-item truncate max-w-48">把 Hexo 博客交给 GitHub 与 Cloudflare Pages：一套可重复的静态发布流程</span>
+						<span class="post-nav-item">下一篇</span>
+					</span>
+					<span class="right arrow-icon flex justify-center items-center">
+						<i class="fa-solid fa-chevron-right"></i>
+					</span>
+				</a>
+			</div>
+			
+		</div>
+		
+
+
+		
+	</div>
+
+	
+	<div class="toc-content-container">
+		<div class="post-toc-wrap">
+	<div class="post-toc">
+		<div class="toc-title">目录</div>
+		<div class="page-title">单页应用上线前的最后一公里：移动端、触控与数据安全</div>
+		<ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E5%85%88%E6%B5%8B%E9%87%8F%EF%BC%8C%E5%86%8D%E6%94%B9%E5%B8%83%E5%B1%80"><span class="nav-text">一、先测量，再改布局</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%A7%BB%E5%8A%A8%E7%AB%AF%E4%B8%8D%E6%98%AF%E7%BC%A9%E5%B0%8F%E7%89%88%E6%A1%8C%E9%9D%A2"><span class="nav-text">移动端不是缩小版桌面</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%94%BB%E5%B8%83%E8%A6%81%E8%B7%9F%E7%9D%80%E5%AE%B9%E5%99%A8%E4%B8%80%E8%B5%B7%E5%8F%98%E5%B0%BA%E5%AF%B8"><span class="nav-text">画布要跟着容器一起变尺寸</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81%E6%B2%A1%E6%9C%89%E9%BC%A0%E6%A0%87%E6%97%B6%E6%80%8E%E4%B9%88%E6%93%8D%E4%BD%9C"><span class="nav-text">二、没有鼠标时怎么操作</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%94%A8-Pointer-Events-%E7%BB%9F%E4%B8%80%E8%BE%93%E5%85%A5"><span class="nav-text">用 Pointer Events 统一输入</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81%E6%8A%8A%E7%94%A8%E6%88%B7%E8%BE%93%E5%85%A5%E5%BD%93%E4%BD%9C%E7%BA%AF%E6%96%87%E6%9C%AC"><span class="nav-text">三、把用户输入当作纯文本</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%AF%BC%E5%85%A5%E6%95%B0%E6%8D%AE%E8%A6%81%E5%81%9A%E2%80%9C%E4%BD%93%E6%A3%80%E2%80%9D%EF%BC%8C%E8%80%8C%E4%B8%8D%E6%98%AF%E5%8F%AA%E7%9C%8B%E5%AD%97%E6%AE%B5%E5%AD%98%E5%9C%A8"><span class="nav-text">导入数据要做“体检”，而不是只看字段存在</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E9%94%AE%E7%9B%98%E4%B8%8E%E8%BE%85%E5%8A%A9%E6%8A%80%E6%9C%AF%E4%B9%9F%E9%9C%80%E8%A6%81%E4%B8%80%E6%9D%A1%E8%B7%AF"><span class="nav-text">四、键盘与辅助技术也需要一条路</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81%E4%B8%8A%E7%BA%BF%E5%89%8D%E7%9A%84%E5%9B%9E%E5%BD%92%E6%B8%85%E5%8D%95"><span class="nav-text">五、上线前的回归清单</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%BB%93%E8%AF%AD"><span class="nav-text">结语</span></a></li></ol>
+
+	</div>
+</div>
+	</div>
+	
+</div>
+
+			</div>
+
+			
+		</div>
+
+		<div class="main-content-footer">
+			<footer class="footer mt-5 py-5 h-auto text-base text-third-text-color relative border-t-2 border-t-border-color">
+    <div class="info-container py-3 text-center">
+        
+            <div class="customize-info my-1">记录项目，也记录方法。</div>
+        
+        <div class="text-center">
+            &copy;
+            
+              <span>2026</span>
+              -
+            
+            2026&nbsp;&nbsp;<i class="fa-solid fa-heart fa-beat" style="--fa-animation-duration: 0.5s; color: #f54545"></i>&nbsp;&nbsp;<a href="/">陈铁山</a>
+            
+                
+                <p class="post-count space-x-0.5">
+                    <span>
+                        共撰写了 3 篇文章
+                    </span>
+                    
+                        <span>
+                            共 6.8k 字
+                        </span>
+                    
+                </p>
+            
+        </div>
+        
+        <div class="relative text-center lg:absolute lg:left-[20px] lg:top-1/2 lg:-translate-y-1/2 lg:text-left">
+            <span class="lg:block text-sm">由 <?xml version="1.0" encoding="utf-8"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg class="relative top-[2px] inline-block align-baseline" version="1.1" id="圖層_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="1rem" height="1rem" viewBox="0 0 512 512" enable-background="new 0 0 512 512" xml:space="preserve"><path fill="#0E83CD" d="M256.4,25.8l-200,115.5L56,371.5l199.6,114.7l200-115.5l0.4-230.2L256.4,25.8z M349,354.6l-18.4,10.7l-18.6-11V275H200v79.6l-18.4,10.7l-18.6-11v-197l18.5-10.6l18.5,10.8V237h112v-79.6l18.5-10.6l18.5,10.8V354.6z"/></svg><a target="_blank" class="text-base" href="https://hexo.io">Hexo</a> 驱动</span>
+            <span class="text-sm lg:block">主题&nbsp;<a class="text-base" target="_blank" href="https://github.com/EvanNotFound/hexo-theme-redefine">Redefine v2.9.0</a></span>
+        </div>
+        
+        
+            <div>
+                博客已运行 <span class="odometer" id="runtime_days" ></span> 天 <span class="odometer" id="runtime_hours"></span> 小时 <span class="odometer" id="runtime_minutes"></span> 分钟 <span class="odometer" id="runtime_seconds"></span> 秒
+            </div>
+        
+        
+            <script data-swup-reload-script>
+                try {
+                    function odometer_init() {
+                    const elements = document.querySelectorAll('.odometer');
+                    elements.forEach(el => {
+                        new Odometer({
+                            el,
+                            format: '( ddd).dd',
+                            duration: 200
+                        });
+                    });
+                    }
+                    odometer_init();
+                } catch (error) {}
+            </script>
+        
+        
+            
+        
+    </div>  
+</footer>
+		</div>
+	</div>
+
+	
+	<div class="post-tools">
+		<div class="post-tools-container">
+	<ul class="article-tools-list">
+		<!-- TOC aside toggle -->
+		
+		<li class="right-bottom-tools page-aside-toggle">
+			<i class="fa-regular fa-outdent"></i>
+		</li>
+		
+
+		<!-- go comment -->
+		
+	</ul>
+</div>
+	</div>
+	
+
+	<div class="right-side-tools-container">
+		<div class="side-tools-container">
+	<ul class="hidden-tools-list">
+		<li class="right-bottom-tools tool-font-adjust-plus flex justify-center items-center">
+			<i class="fa-regular fa-magnifying-glass-plus"></i>
+		</li>
+
+		<li class="right-bottom-tools tool-font-adjust-minus flex justify-center items-center">
+			<i class="fa-regular fa-magnifying-glass-minus"></i>
+		</li>
+
+		<li class="right-bottom-tools tool-dark-light-toggle flex justify-center items-center">
+			<i class="fa-regular fa-moon"></i>
+		</li>
+
+		<!-- rss -->
+		
+		<li class="right-bottom-tools rss flex justify-center items-center">
+			<a class="flex justify-center items-center" href="/atom.xml" target="_blank">
+				<i class="fa-regular fa-rss"></i>
+			</a>
+		</li>
+		
+
+		
+
+		<li class="right-bottom-tools tool-scroll-to-bottom flex justify-center items-center">
+			<i class="fa-regular fa-arrow-down"></i>
+		</li>
+	</ul>
+
+	<ul class="visible-tools-list">
+		<li class="right-bottom-tools toggle-tools-list flex justify-center items-center">
+			<i class="fa-regular fa-cog fa-spin"></i>
+		</li>
+		
+		<li class="right-bottom-tools tool-scroll-to-top flex justify-center items-center">
+			<i class="arrow-up fas fa-arrow-up"></i>
+			<span class="percent"></span>
+		</li>
+		
+		
+	</ul>
+</div>
+	</div>
+
+	<div class="image-viewer-container" role="dialog" aria-modal="true" aria-label="图片查看器">
+	<button class="image-viewer-close" type="button" aria-label="关闭">
+		<i class="fa-solid fa-xmark"></i>
+	</button>
+	<button class="image-viewer-prev" type="button" aria-label="上一页">
+		<i class="fa-solid fa-chevron-left"></i>
+	</button>
+	<div class="image-viewer-frame">
+		<img src="" alt="">
+	</div>
+	<div class="image-viewer-exif-panel hidden absolute left-1/2 bottom-20 -translate-x-1/2 w-[min(92vw,420px)] max-h-[60vh] overflow-hidden rounded-2xl bg-background-color-transparent-80 p-4 text-left shadow-redefine-flat backdrop-blur-md" role="dialog" aria-label="EXIF" aria-hidden="true">
+		<div class="flex items-center justify-between mb-3">
+			<span class="text-sm font-semibold text-first-text-color">EXIF</span>
+			<button class="image-viewer-exif-close flex h-8 w-8 items-center justify-center rounded-full bg-background-color-transparent-80 text-first-text-color transition hover:bg-background-color-transparent-40" type="button" aria-label="关闭">
+				<i class="fa-solid fa-xmark text-[0.65rem]"></i>
+			</button>
+		</div>
+		<div class="image-viewer-exif-cards grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1 scrollbar-hide"></div>
+		<template class="image-viewer-exif-card-template">
+			<div class="rounded-lg bg-background-color-transparent-40 px-3 py-2">
+				<div class="image-viewer-exif-card-header flex items-center gap-2 mb-1">
+					<i class="image-viewer-exif-card-icon fa-solid fa-circle-info text-xs text-third-text-color"></i>
+					<div class="image-viewer-exif-card-title text-xs font-semibold text-first-text-color"></div>
+				</div>
+				<div class="image-viewer-exif-card-items flex flex-col gap-1"></div>
+			</div>
+		</template>
+	</div>
+	<button class="image-viewer-exif-toggle flex items-center gap-2 hidden absolute left-1/2 bottom-6 -translate-x-1/2 rounded-full border border-border-color bg-background-color-transparent-80 px-4 py-2 text-first-text-color backdrop-blur-md transition hover:bg-background-color-transparent-40" type="button" aria-label="EXIF" aria-expanded="false">
+		<i class="fa-solid fa-circle-info text-xs"></i>
+		<span class="text-xs font-semibold uppercase tracking-wider">EXIF</span>
+	</button>
+	<button class="image-viewer-next" type="button" aria-label="下一页">
+		<i class="fa-solid fa-chevron-right"></i>
+	</button>
+</div>
+
+
+	
+	<div class="search-pop-overlay">
+	<div class="popup search-popup">
+		<div class="search-header">
+			<span class="search-input-field-pre">
+				<i class="fa-solid fa-keyboard"></i>
+			</span>
+			<div class="search-input-container">
+				<input autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="站内搜索您需要的内容..." spellcheck="false" type="search" class="search-input">
+			</div>
+			<span class="popup-btn-close">
+				<i class="fa-solid fa-times"></i>
+			</span>
+		</div>
+		<div id="search-result">
+			<div id="no-result">
+				<i class="fa-solid fa-spinner fa-spin-pulse fa-5x fa-fw"></i>
+			</div>
+		</div>
+	</div>
+</div>
+	
+
+</main>
+
+
+
+<script src="/js/build/libs/Swup.min.js"></script>
+
+<script src="/js/build/libs/SwupSlideTheme.min.js"></script>
+
+<script src="/js/build/libs/SwupScriptsPlugin.min.js"></script>
+
+<script src="/js/build/libs/SwupProgressPlugin.min.js"></script>
+
+<script src="/js/build/libs/SwupScrollPlugin.min.js"></script>
+
+<script src="/js/build/libs/SwupPreloadPlugin.min.js"></script>
+
+<script>
+    window.swup = new Swup({
+        plugins: [
+            new SwupScriptsPlugin({
+                optin: true,
+            }),
+            new SwupProgressPlugin(),
+            new SwupScrollPlugin({
+                offset: 80,
+            }),
+            new SwupSlideTheme({
+                mainElement: ".main-content-body",
+            }),
+            new SwupPreloadPlugin(),
+        ],
+        containers: ["#swup"],
+    });
+
+    window.dispatchEvent(
+        new CustomEvent("redefine:swup:ready", {
+            detail: {
+                swup: window.swup,
+            },
+        }),
+    );
+</script>
+
+
+
+
+	
+<script src="/js/build/main.js" type="module"></script>
+
+
+
+    
+<script src="/js/build/libs/odometer.min.js"></script>
+
+    
+<link rel="stylesheet" href="/assets/odometer-theme-minimal.css">
+
+
+
+
+
+
+
+  
+<script src="/js/build/libs/Typed.min.js"></script>
+
+
+
+
+
+
+
+
+
+
+<script src="/js/build/libs/moment-with-locales.min.js" data-swup-reload-script=""></script>
+
+
+
+	
+</body>
+
+</html>

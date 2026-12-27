@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="keywords" content="Hexo,Cloudflare Pages,GitHub,静态博客,自动部署,个人网站">
+    
+    
+    <meta name="author" content="陈铁山">
+    
+    <!-- Completely eliminate flash of wrong theme -->
+    <script>
+        (function() {
+            const THEME_KEY = "REDEFINE-THEME-STATUS";
+            const DARK = "dark", LIGHT = "light";
+            
+            // Get preferred theme
+            function getTheme() {
+                try {
+                    const saved = localStorage.getItem(THEME_KEY);
+                    if (saved) {
+                        const { isDark } = JSON.parse(saved);
+                        return isDark ? DARK : LIGHT;
+                    }
+                } catch (e) {}
+                
+                return matchMedia("(prefers-color-scheme: dark)").matches ? DARK : LIGHT;
+            }
+            
+            // Apply theme to document
+            function applyTheme(theme) {
+                const isDark = theme === DARK;
+                const root = document.documentElement;
+                
+                // Set classes for compatibility
+                root.classList.add(theme);
+                root.classList.remove(isDark ? LIGHT : DARK);
+                root.style.colorScheme = theme;
+            }
+            
+            // Initial application
+            const theme = getTheme();
+            applyTheme(theme);
+            
+            // Listen for system preference changes
+            matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ({ matches }) => {
+                // Only update if using system preference (no localStorage entry)
+                if (!localStorage.getItem(THEME_KEY)) {
+                    applyTheme(matches ? DARK : LIGHT);
+                }
+            });
+            
+            // Set body classes ASAP (before DOMContentLoaded)
+            (function() {
+                const addBodyClass = () => {
+                    const b = document.body;
+                    if (!b) return false;
+                    b.classList.add(theme + "-mode");
+                    return true;
+                };
+
+                // Try immediately
+                if (addBodyClass()) return;
+
+                // Observe until body exists
+                const mo = new MutationObserver(() => {
+                    if (addBodyClass()) mo.disconnect();
+                });
+                mo.observe(document.documentElement, { childList: true, subtree: true });
+            })();
+        })();
+    </script>
+    
+    <!-- preconnect -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    
+    <!--- Seo Part-->
+    
+    <link rel="canonical" href="https://www.chentieshan.top/posts/hexo-cloudflare-pages-pipeline/"/>
+    <meta name="robots" content="index,follow">
+    <meta name="googlebot" content="index,follow">
+    <meta name="revisit-after" content="1 days">
+    
+    
+        
+        <meta name="description" content="记录个人项目、工程实践与技术思考。这里展示可以直接使用的作品，也分享把想法做成工具的过程。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="把 Hexo 博客交给 GitHub 与 Cloudflare Pages：一套可重复的静态发布流程">
+<meta property="og:url" content="https://www.chentieshan.top/posts/hexo-cloudflare-pages-pipeline/index.html">
+<meta property="og:site_name" content="山琦壮壮Ya">
+<meta property="og:description" content="记录个人项目、工程实践与技术思考。这里展示可以直接使用的作品，也分享把想法做成工具的过程。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://www.chentieshan.top/images/projects/blog-cover.jpg">
+<meta property="article:published_time" content="2026-12-27T08:20:00.000Z">
+<meta property="article:modified_time" content="2026-12-27T08:20:00.000Z">
+<meta property="article:author" content="陈铁山">
+<meta property="article:tag" content="Cloudflare Pages">
+<meta property="article:tag" content="GitHub">
+<meta property="article:tag" content="Hexo">
+<meta property="article:tag" content="静态站点">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://www.chentieshan.top/images/projects/blog-cover.jpg">
+    
+    
+    <!--- Icon Part-->
+    <link rel="icon" type="image/png" href="/images/favicon.png" sizes="192x192">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.png">
+    <meta name="theme-color" content="#A31F34">
+    <link rel="shortcut icon" href="/images/favicon.png">
+    <!--- Page Info-->
+    
+    <title>
+        
+            把 Hexo 博客交给 GitHub 与 Cloudflare Pages：一套可重复的静态发布流程 | 山琦壮壮Ya
+        
+    </title>
+
+    
+<link rel="stylesheet" href="/fonts/Chillax/chillax.css">
+
+
+    <!--- Inject Part-->
+    
+        
+            
+                
+                    <link rel="alternate" type="application/atom+xml" title="山琦壮壮Ya · 项目与技术笔记" href="/atom.xml">
+                
+    
+
+    
+<link rel="stylesheet" href="/css/style.css">
+
+
+    
+        
+<link rel="stylesheet" href="/css/build/tailwind.css">
+
+    
+
+    
+<link rel="stylesheet" href="/fonts/GeistMono/geist-mono.css">
+
+    
+<link rel="stylesheet" href="/fonts/Geist/geist.css">
+
+    <!--- Font Part-->
+    
+    
+    
+    
+    
+    
+
+    <script id="hexo-configurations">
+    window.config = {"hostname":"www.chentieshan.top","root":"/","language":"zh-CN","path":"search.json"};
+    window.theme = {"articles":{"style":{"font_size":"16px","line_height":1.75,"image_border_radius":"14px","image_alignment":"center","image_caption":false,"link_icon":true,"delete_mask":false,"title_alignment":"left","headings_top_spacing":{"h1":"3.2rem","h2":"2.4rem","h3":"1.9rem","h4":"1.6rem","h5":"1.4rem","h6":"1.3rem"}},"word_count":{"enable":true,"count":true,"min2read":true},"author_label":{"enable":false,"auto":false,"list":[]},"code_block":{"copy":true,"style":"mac","highlight_theme":{"light":"github","dark":"vs2015"},"font":{"enable":false,"family":null,"url":null}},"toc":{"enable":true,"max_depth":3,"number":false,"expand":false,"init_open":false},"copyright":{"enable":true,"default":"cc_by_nc_sa"},"lazyload":true,"pangu_js":false,"recommendation":{"enable":false,"title":"推荐阅读","limit":3,"mobile_limit":2,"placeholder":"/images/wallhaven-wqery6-light.webp","skip_dirs":[]}},"colors":{"primary":"#A31F34","secondary":null,"default_mode":"light"},"global":{"fonts":{"chinese":{"enable":false,"family":null,"url":null},"english":{"enable":false,"family":null,"url":null},"title":{"enable":false,"family":null,"url":null}},"content_max_width":"1040px","sidebar_width":"210px","hover":{"shadow":true,"scale":true},"scroll_progress":{"bar":false,"percentage":true},"website_counter":{"url":"https://cn.vercount.one/js","enable":false,"site_pv":true,"site_uv":true,"post_pv":true},"single_page":true,"preloader":{"enable":false,"custom_message":null},"side_tools":{"gear_rotation":true,"auto_expand":true},"open_graph":{"enable":true,"image":"/images/og-cover.png","description":"记录个人项目、工程实践与技术思考。这里展示可以直接使用的作品，也分享把想法做成工具的过程。"},"google_analytics":{"enable":false,"id":null}},"home_banner":{"enable":true,"style":"static","image":{"light":"/images/hero-coast-light.jpg","dark":"/images/hero-coast-dark.jpg"},"title":"山琦壮壮Ya","subtitle":{"text":["陈铁山的项目与技术笔记","把想法做成可用的工具","记录项目，也记录解决问题的方法"],"hitokoto":{"enable":false,"show_author":false,"api":"https://v1.hitokoto.cn"},"typing_speed":100,"backing_speed":80,"starting_delay":500,"backing_delay":1500,"loop":true,"smart_backspace":true},"text_color":{"light":"#16202a","dark":"#f7f2e8"},"text_style":{"title_size":"4.2rem","subtitle_size":"1.5rem","line_height":1.25},"custom_font":{"enable":false,"family":null,"url":null},"social_links":{"enable":true,"style":"center","links":[{"icon":"fa-brands fa-github","url":"https://github.com/go550247427-gif"},{"icon":"fa-solid fa-at","url":"mailto:go550247427@gmail.com"},{"icon":"fa-solid fa-rss","url":"/atom.xml"}],"qrs":[]}},"plugins":{"feed":{"enable":true},"aplayer":{"enable":false,"type":"fixed","audios":[{"name":"風になる","artist":"辻亚弥乃","url":"https://lc-sycdn.kuwo.cn/4098eea24596ac8cfd256c9a004e152c/69a8399b/resource/n3/37/86/2391458889.mp3# audio url","cover":"https://img2.kuwo.cn/star/albumcover/120/71/64/2420818753.jpg# audio cover url","lrc":null}]},"mermaid":{"enable":false,"version":"11.4.1","theme":{"light":"default","dark":"dark"}}},"version":"2.9.0","navbar":{"auto_hide":false,"color":{"left":"#8f1d20","right":"#b45309","transparency":76},"width":{"home":"1200px","pages":"1000px"},"links":{"首页":{"path":"/","icon":"fa-regular fa-house"},"项目":{"path":"/projects/","icon":"fa-regular fa-folder-open"},"归档":{"path":"/archives/","icon":"fa-regular fa-archive"},"关于":{"path":"/about/","icon":"fa-regular fa-user"},"GitHub":{"path":"https://github.com/go550247427-gif","icon":"fa-brands fa-github"}},"search":{"enable":true,"preload":true}},"page_templates":{"friends_column":2,"tags_style":"blur","masonry":{"batch_size":12,"initial_batch_size":24}},"home":{"sidebar":{"enable":true,"position":"left","first_item":"menu","announcement":"你好，我是陈铁山。<br>这里记录项目、技术，以及把想法做成工具的过程。","show_on_mobile":true,"links":{"项目":{"path":"/projects/","icon":"fa-regular fa-folder-open"},"归档":{"path":"/archives/","icon":"fa-regular fa-archive"},"关于":{"path":"/about/","icon":"fa-regular fa-user"},"RSS":{"path":"/atom.xml","icon":"fa-solid fa-rss"}}},"article_date_format":"auto","excerpt_length":180,"categories":{"enable":true,"limit":3},"tags":{"enable":true,"limit":3}},"footer":{"runtime":true,"icon":"<i class=\"fa-solid fa-heart fa-beat\" style=\"--fa-animation-duration: 0.5s; color: #f54545\"></i>","start":"2026/3/4 20:51:28","statistics":true,"customize":"记录项目，也记录方法。","icp":{"enable":false,"number":null,"url":null}},"footerStart":"2026/3/4 20:51:28","mermaid":{"style":{"light":"default","dark":"dark"}}};
+    window.lang_ago = {"second":"%s 秒前","minute":"%s 分钟前","hour":"%s 小时前","day":"%s 天前","week":"%s 周前","month":"%s 个月前","year":"%s 年前"};
+    window.i18n = {"search":"站内搜索您需要的内容...","toc":"目录","prev":"上一页","next":"下一页","prev_posts":"上一篇","next_posts":"下一篇","page":"第 %d 页","recent_posts":"最新文章","share":"分享","powered_by":"由 %s 驱动","theme":"主题","rss_feed":"RSS Feed","category":"分类","categories":"分类","tag":"标签","tags":"标签","post":"文章","posts":"文章","tagcloud":"标签云","comment":"评论","comments":"评论","top":"置顶","sticky":"置顶","go-back-home":"回到首页","masonry_loading":"照片加载中...","image_viewer":"图片查看器","close":"关闭","exif":{"title":"EXIF","cards":{"camera":"相机","lens":"镜头","exposure":"曝光","other":"其他"},"fields":{"make":"品牌","model":"机型","date_taken":"拍摄时间","lens_model":"镜头","focal_length":"焦距","focus_mode":"对焦模式","shutter":"快门","aperture":"光圈","iso":"感光度","exposure_program":"曝光程序","exposure_compensation":"曝光补偿","metering_mode":"测光模式","flash":"闪光灯","white_balance":"白平衡","latitude":"纬度","longitude":"经度","altitude":"海拔"},"status":{"loading":"加载中...","no_exif":"无 EXIF 信息","library_missing":"EXIF 库未加载","image_source_missing":"图片地址不可用","unavailable":"EXIF 不可用（可能被 CORS 阻止或缺少元数据）","flag_unavailable":"EXIF 不可用"}},"home":"首页","archive":"归档","archives":"归档","about":"关于","links":"链接","link":"链接","friends":"友情链接","friend":"友情链接","timeline":"时间轴","shuoshuo":"说说","bookmarks":"书签","site_uv":"访问人数","site_pv":"总访问量","read_more":"阅读全文","wordcount":"字","min2read":"分钟","changelog":"更新日志","status":"状态","runtime":"博客已运行","days":"天","hours":"小时","minutes":"分钟","seconds":"秒","optimized_by":"并由 Evan 进行优化","rights":"版权所有","site_posts":"共撰写了 %s 篇文章","site_wordcount":"共 %s 字","copyright":{"title":"标题","author":"作者","link":"链接","create_time":"创建于","update_time":"更新于","license_title":"版权声明","license_content":"本文章采用 %s 进行许可。","all_rights_reserved":"版权所有 &#169 %s，禁止转载。","public_domain":"本文为公有领域作品，可自由转载、引用。"},"ago":{"second":"%s 秒前","minute":"%s 分钟前","hour":"%s 小时前","day":"%s 天前","week":"%s 周前","month":"%s 个月前","year":"%s 年前"},"create_time":"创建","update_time":"更新","expired":"这篇文章最后更新于 %s 天前，内容可能已经过时。"};
+    window.data = {"masonry":false};
+  </script>
+    
+    <!--- Fontawesome Part-->
+    
+<link rel="stylesheet" href="/fontawesome/fontawesome.min.css">
+
+    
+<link rel="stylesheet" href="/fontawesome/brands.min.css">
+
+    
+<link rel="stylesheet" href="/fontawesome/solid.min.css">
+
+    
+<link rel="stylesheet" href="/fontawesome/regular.min.css">
+
+    
+    
+    
+    
+    <!-- Site-specific presentation, loaded after the theme styles. -->
+    <link rel="stylesheet" href="/css/custom.css">
+<meta name="generator" content="Hexo 8.1.1"></head>
+
+
+<body>
+	<div class="progress-bar-container">
+	
+
+	
+	<span class="pjax-progress-bar"></span>
+	<!--        <span class="swup-progress-icon">-->
+	<!--            <i class="fa-solid fa-circle-notch fa-spin"></i>-->
+	<!--        </span>-->
+	
+</div>
+
+<main class="page-container" id="swup">
+
+	
+
+	<div class="main-content-container flex flex-col justify-between min-h-dvh">
+		<div class="main-content-header">
+			<header class="navbar-container px-6 md:px-12">
+    <div class="navbar-content transition-navbar ">
+        <div class="left">
+            
+                <a class="logo-image h-8 w-8 sm:w-10 sm:h-10 mr-3" href="/">
+                    <img src="/images/logo.svg" class="w-full h-full rounded-xs" alt="山琦壮壮Ya">
+                </a>
+            
+            <a class="logo-title" href="/">
+                
+                山琦壮壮Ya
+                
+            </a>
+        </div>
+
+        <div class="right">
+            <!-- PC -->
+            <div class="desktop">
+                <ul class="navbar-list">
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/"
+                                        >
+                                    <i class="fa-regular fa-house fa-fw"></i>
+                                    首页
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/projects/"
+                                        >
+                                    <i class="fa-regular fa-folder-open fa-fw"></i>
+                                    项目
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/archives/"
+                                        >
+                                    <i class="fa-regular fa-archive fa-fw"></i>
+                                    归档
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   href="/about/"
+                                        >
+                                    <i class="fa-regular fa-user fa-fw"></i>
+                                    关于
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                        
+                            
+
+                            <li class="navbar-item">
+                                <!-- Menu -->
+                                <a class=""
+                                   target="_blank" rel="noopener" href="https://github.com/go550247427-gif"
+                                        >
+                                    <i class="fa-brands fa-github fa-fw"></i>
+                                    GITHUB
+                                    
+                                </a>
+
+                                <!-- Submenu -->
+                                
+                            </li>
+                    
+                    
+                        <li class="navbar-item search search-popup-trigger">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </li>
+                    
+                </ul>
+            </div>
+            <!-- Mobile -->
+            <div class="mobile">
+                
+                    <div class="icon-item search search-popup-trigger"><i class="fa-solid fa-magnifying-glass"></i>
+                    </div>
+                
+                <div class="icon-item navbar-bar">
+                    <div class="navbar-bar-middle"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile sheet -->
+    <div class="navbar-drawer h-dvh w-full absolute top-0 left-0 bg-background-color flex flex-col justify-between">
+        <ul class="drawer-navbar-list flex flex-col px-4 justify-center items-start">
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/"
+                        >
+                            <span>
+                                首页
+                            </span>
+                            
+                                <i class="fa-regular fa-house fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/projects/"
+                        >
+                            <span>
+                                项目
+                            </span>
+                            
+                                <i class="fa-regular fa-folder-open fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/archives/"
+                        >
+                            <span>
+                                归档
+                            </span>
+                            
+                                <i class="fa-regular fa-archive fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           href="/about/"
+                        >
+                            <span>
+                                关于
+                            </span>
+                            
+                                <i class="fa-regular fa-user fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+                
+                    
+
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full "
+                           target="_blank" rel="noopener" href="https://github.com/go550247427-gif"
+                        >
+                            <span>
+                                GITHUB
+                            </span>
+                            
+                                <i class="fa-brands fa-github fa-sm fa-fw"></i>
+                            
+                        </a>
+                        
+
+                        
+                    </li>
+            
+
+            
+            
+                
+                    
+                    
+                    
+                    
+                    <li class="drawer-navbar-item text-base my-1.5 flex flex-col w-full">
+                        <a class="py-1.5 px-2 flex flex-row items-center justify-between gap-1 hover:!text-primary active:!text-primary text-2xl font-semibold group border-b border-border-color hover:border-primary w-full active"
+                           href="/atom.xml"
+                        >
+                            <span>RSS</span>
+                            <i class="fa-solid fa-rss fa-sm fa-fw"></i>
+                        </a>
+                    </li>
+                
+            
+        </ul>
+
+        <div class="statistics flex justify-around my-2.5">
+    <a class="item tag-count-item flex flex-col justify-center items-center w-20" href="/tags">
+        <div class="number text-2xl sm:text-xl text-second-text-color font-semibold">11</div>
+        <div class="label text-third-text-color text-sm">标签</div>
+    </a>
+    <a class="item tag-count-item flex flex-col justify-center items-center w-20" href="/categories">
+        <div class="number text-2xl sm:text-xl text-second-text-color font-semibold">3</div>
+        <div class="label text-third-text-color text-sm">分类</div>
+    </a>
+    <a class="item tag-count-item flex flex-col justify-center items-center w-20" href="/archives">
+        <div class="number text-2xl sm:text-xl text-second-text-color font-semibold">3</div>
+        <div class="label text-third-text-color text-sm">文章</div>
+    </a>
+</div>
+    </div>
+
+    <div class="window-mask"></div>
+
+</header>
+
+		</div>
+
+		<div class="main-content-body transition-fade-up">
+			
+
+			<div class="main-content">
+				<div class="post-page-container flex relative justify-between box-border w-full h-full">
+	<div class="article-content-container">
+
+		<div class="article-title relative w-full">
+			
+			
+			
+			<img src="/images/projects/blog-cover.jpg" alt="把 Hexo 博客交给 GitHub 与 Cloudflare Pages：一套可重复的静态发布流程" class="w-full h-60 sm:h-72 md:h-80 object-cover sm:rounded-t-large dark:brightness-75" />
+			
+			<div class="w-full flex items-center absolute bottom-0 justify-start">
+				<h1 class="article-title-cover text-center mx-6 my-6 text-second-text-color bg-background-color-transparent px-4 py-3 text-3xl sm:text-4xl md:text-5xl font-semibold backdrop-blur-lg rounded-xl border border-border-color ">把 Hexo 博客交给 GitHub 与 Cloudflare Pages：一套可重复的静态发布流程</h1>
+			</div>
+			
+		</div>
+
+		
+		<div class="article-header flex flex-row gap-2 items-center px-2 sm:px-6 md:px-8">
+			<div class="avatar w-[46px] h-[46px] shrink-0 rounded-medium border border-border-color p-px">
+				<img src="/images/avatar.png" alt="陈铁山">
+			</div>
+			<div class="info flex flex-col justify-between">
+				<div class="author flex items-center">
+					<span class="name text-default-text-color text-lg font-semibold">陈铁山</span>
+					
+				</div>
+				<div class="meta-info">
+					<div class="article-meta-info">
+    <span class="article-date article-meta-item">
+        <i class="fa-regular fa-pen-fancy"></i>&nbsp;
+        <span class="desktop">2026-12-27 16:20</span>
+        <span class="mobile">2026-12-27 16:20</span>
+        <span class="hover-info">创建</span>
+    </span>
+    
+        <span class="article-date article-meta-item">
+            <i class="fa-regular fa-wrench"></i>&nbsp;
+            <span class="desktop">2026-12-27 16:20</span>
+            <span class="mobile">2026-12-27 16:20</span>
+            <span class="hover-info">更新</span>
+        </span>
+    
+
+    
+        <span class="article-categories article-meta-item">
+            <i class="fa-regular fa-folders"></i>&nbsp;
+            <ul>
+                
+                
+                    
+                        
+                        <li>
+                            <a href="/categories/%E5%B7%A5%E7%A8%8B%E5%AE%9E%E8%B7%B5/">工程实践</a>&nbsp;
+                        </li>
+                    
+                    
+                
+            </ul>
+        </span>
+    
+    
+        <span class="article-tags article-meta-item">
+            <i class="fa-regular fa-tags"></i>&nbsp;
+            <ul>
+                
+                    <li>
+                        <a href="/tags/Hexo/">Hexo</a>&nbsp;
+                    </li>
+                
+                    <li>
+                        | <a href="/tags/Cloudflare-Pages/">Cloudflare Pages</a>&nbsp;
+                    </li>
+                
+                    <li>
+                        | <a href="/tags/GitHub/">GitHub</a>&nbsp;
+                    </li>
+                
+                    <li>
+                        | <a href="/tags/%E9%9D%99%E6%80%81%E7%AB%99%E7%82%B9/">静态站点</a>&nbsp;
+                    </li>
+                
+            </ul>
+        </span>
+    
+
+    
+    
+        <span class="article-wordcount article-meta-item">
+            <i class="fa-regular fa-typewriter"></i>&nbsp;<span>2,255 字</span>
+        </span>
+    
+    
+        <span class="article-min2read article-meta-item">
+            <i class="fa-regular fa-clock"></i>&nbsp;<span>9 分钟</span>
+        </span>
+    
+    
+</div>
+
+				</div>
+			</div>
+		</div>
+		
+
+		
+
+
+		<div class="article-content markdown-body px-2 sm:px-6 md:px-8 pb-8">
+			<div class="cs-contact-row">
+  <a class="cs-btn cs-btn--primary" href="/" >回到首页</a>
+  <a  class="cs-btn cs-btn--ghost link"  href="https://github.com/go550247427-gif/go550247427-gif.github.io"  target="_blank" rel="noopener noreferrer">查看 GitHub 仓库<i class="fa-solid fa-arrow-up-right ml-[0.2em] font-light align-text-top text-[0.7em] link-icon"></i></a>
+</div>
+
+<p>这座个人站点没有自己的服务器。写作源文件在本地，Hexo 把 Markdown、主题和静态资源渲染成 <code>public/</code> 目录，Git 把构建产物推送到 GitHub，Cloudflare Pages 再自动拉取并发布到 <code>www.chentieshan.top</code>。</p>
+<p>这条链路搭好之后，日常只需要做三件事：写内容、本地检查、推送。下面记录当前实际使用的流程，以及容易出问题的地方。</p>
+<h2 id="一、整体链路"><a href="#一、整体链路" class="headerlink" title="一、整体链路"></a>一、整体链路</h2><div class="code-container" data-rel="Text"><figure class="iseeu highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">本地 source/_posts/*.md</span><br><span class="line">        │</span><br><span class="line">        ▼</span><br><span class="line">hexo clean &amp;&amp; hexo generate</span><br><span class="line">        │</span><br><span class="line">        ▼</span><br><span class="line">public/（纯静态 HTML / CSS / JS / 图片）</span><br><span class="line">        │  git push（由 hexo-deployer-git 完成）</span><br><span class="line">        ▼</span><br><span class="line">GitHub：go550247427-gif/go550247427-gif.github.io</span><br><span class="line">        │  自动拉取</span><br><span class="line">        ▼</span><br><span class="line">Cloudflare Pages → https://www.chentieshan.top</span><br></pre></td></tr></table></figure></div>
+
+<p>这里有一个很重要的细节：<strong>当前线上仓库保存的是构建后的站点，而不是 Hexo 源文件。</strong> 本地工程在 <code>hexo/myBlog</code>，Hexo 部署插件会在 <code>.deploy_git</code> 目录中提交 <code>public/</code> 的内容，并把它推到仓库的 <code>master</code> 分支。</p>
+<p>因此，不要把 <code>source/</code>、<code>_config.yml</code> 和主题源文件直接提交到同一个 <code>master</code> 分支，除非同时调整 Cloudflare Pages 的构建命令和输出目录。否则 Pages 可能拿到的是一堆源文件，而不是可以访问的页面。</p>
+<h2 id="二、本地工程里有什么"><a href="#二、本地工程里有什么" class="headerlink" title="二、本地工程里有什么"></a>二、本地工程里有什么</h2><p>当前博客基于 Hexo 8 和 Redefine 主题，主要目录如下：</p>
+<div class="code-container" data-rel="Text"><figure class="iseeu highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">hexo/myBlog/</span><br><span class="line">├─ _config.yml                  # 站点标题、域名、永久链接等</span><br><span class="line">├─ package.json                 # Hexo 与生成器依赖</span><br><span class="line">├─ source/</span><br><span class="line">│  ├─ _posts/                   # 文章</span><br><span class="line">│  ├─ _data/projects.yml        # 项目目录数据</span><br><span class="line">│  ├─ projects/index.md         # 项目页</span><br><span class="line">│  ├─ about/index.md            # 关于页</span><br><span class="line">│  ├─ projects/genealogy/       # 族谱应用（跳过渲染的原始 HTML）</span><br><span class="line">│  ├─ css/custom.css            # 站点级样式</span><br><span class="line">│  └─ images/                   # 压缩后的图片与品牌资源</span><br><span class="line">├─ themes/hexo-theme-redefine-main/</span><br><span class="line">└─ scripts/                     # 站点级 Hexo 脚本与校验脚本</span><br></pre></td></tr></table></figure></div>
+
+<p>主题配置 <code>themes/hexo-theme-redefine-main/_config.yml</code> 也随工程保存，这样才能复现导航、首页横幅、文章卡片和页脚等设置。</p>
+<p>内容方面，我在这个基础上做了三件事：</p>
+<ol>
+<li><strong>修正站点级元数据</strong>：把默认的 Hexo 示例标题、<code>example.com</code>、英文 <code>lang</code> 和示例描述替换为真实信息；统一使用 <code>https://www.chentieshan.top</code> 作为站点 URL，让 canonical 和 Open Graph 不再指向示例站。</li>
+<li><strong>补齐真实页面</strong>：新增项目页、关于页，移除只有 Hello World 的示例文章，并用 <code>source/_data/projects.yml</code> 维护项目卡片。</li>
+<li><strong>接入独立静态应用</strong>：族谱应用保持为一份自包含的 <code>index.html</code>，通过 <code>skip_render</code> 原样复制到 <code>public/projects/genealogy/index.html</code>，避免被 Markdown 渲染器二次加工。</li>
+</ol>
+<p>这里的关键配置是：</p>
+<div class="code-container" data-rel="Yaml"><figure class="iseeu highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">skip_render:</span></span><br><span class="line">  <span class="bullet">-</span> <span class="string">&#x27;projects/genealogy/**&#x27;</span></span><br></pre></td></tr></table></figure></div>
+
+<p>应用的文件名、脚本和样式都不依赖 Hexo 的渲染流程，所以直接复制即可。项目页只是提供入口，链接使用 <code>target=&quot;_blank&quot;</code> 与 <code>data-no-swup</code>，避免主题的单页路由接管这个独立应用。</p>
+<h2 id="三、本地生成与检查"><a href="#三、本地生成与检查" class="headerlink" title="三、本地生成与检查"></a>三、本地生成与检查</h2><p>进入站点目录后，核心命令仍然是 Hexo 的标准命令：</p>
+<div class="code-container" data-rel="Powershell"><figure class="iseeu highlight powershell"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">npm.cmd run clean</span><br><span class="line">npm.cmd run build</span><br><span class="line">npm.cmd run validate</span><br></pre></td></tr></table></figure></div>
+
+<p>在 Windows PowerShell 中，如果 <code>npm</code> 被执行策略拦住，可以改用 <code>npm.cmd</code>，或者直接调用 <code>node_modules\.bin\hexo.cmd</code>。</p>
+<p>为了让整套流程更省事，根目录还提供了一个封装脚本。在 <code>E:\chentieshantop</code> 下执行：</p>
+<div class="code-container" data-rel="Powershell"><figure class="iseeu highlight powershell"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">.\<span class="built_in">publish-blog</span>.cmd <span class="literal">-SkipDeploy</span>   <span class="comment"># 只同步、构建和校验，不推送</span></span><br><span class="line">.\<span class="built_in">publish-blog</span>.cmd               <span class="comment"># 校验通过后推送到 GitHub</span></span><br></pre></td></tr></table></figure></div>
+
+<p>它依次完成四步：</p>
+<ol>
+<li>从 <code>D:\project\族谱网站\index.html</code> 同步族谱应用到博客的 <code>source/projects/genealogy/</code>；</li>
+<li>清理旧的 <code>public/</code> 并重新生成；</li>
+<li>运行站点校验脚本，检查关键页面、资源、Feed 和静态应用是否存在；</li>
+<li>执行 Hexo 部署，把构建产物提交到 GitHub 的 <code>master</code> 分支。</li>
+</ol>
+<p>生成前先清理是必要的：Hexo 的 <code>public/</code> 是构建输出目录，删除文章或修改永久链接后，如果不清理，旧的 HTML 目录可能继续留在结果里。</p>
+<h2 id="四、推送与自动发布"><a href="#四、推送与自动发布" class="headerlink" title="四、推送与自动发布"></a>四、推送与自动发布</h2><p>部署配置位于 <code>_config.yml</code>：</p>
+<div class="code-container" data-rel="Yaml"><figure class="iseeu highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">deploy:</span></span><br><span class="line">  <span class="attr">type:</span> <span class="string">git</span></span><br><span class="line">  <span class="attr">repo:</span> <span class="string">https://github.com/go550247427-gif/go550247427-gif.github.io.git</span></span><br><span class="line">  <span class="attr">branch:</span> <span class="string">master</span></span><br></pre></td></tr></table></figure></div>
+
+<p><code>hexo deploy</code> 会把 <code>public/</code> 同步到 <code>.deploy_git</code>，提交后推送到远端。推送成功后，Cloudflare Pages 会收到新的提交并自动拉取、发布。</p>
+<p>我通常用下面的顺序确认发布是否真正完成：</p>
+<ol>
+<li><strong>确认 GitHub 已有新提交</strong>：比较本地 <code>.deploy_git</code> 的 <code>HEAD</code> 和远端 <code>master</code> 的提交号；</li>
+<li><strong>确认 Pages 已更新</strong>：等待自动部署结束，再访问首页和新增页面；</li>
+<li><strong>验证关键路径</strong>：除了 <code>/</code>，还要访问项目页、族谱应用、<code>/atom.xml</code>、<code>/sitemap.xml</code> 和不存在的路径，确认返回结果符合预期；</li>
+<li><strong>验证浏览器端行为</strong>：在桌面和手机宽度下打开页面，检查导航、链接、图片和族谱应用；遇到旧内容时先排除浏览器与 CDN 缓存。</li>
+</ol>
+<p>在一次发布中，可以这样对比本地与远端：</p>
+<div class="code-container" data-rel="Powershell"><figure class="iseeu highlight powershell"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">git <span class="literal">-C</span> .deploy_git rev<span class="literal">-parse</span> HEAD</span><br><span class="line">git <span class="built_in">ls</span><span class="literal">-remote</span> https://github.com/go550247427<span class="literal">-gif</span>/go550247427<span class="literal">-gif</span>.github.io.git refs/heads/master</span><br></pre></td></tr></table></figure></div>
+
+<p>两个提交号一致，只说明“代码已经到 GitHub”，不等于“用户已经看到新页面”。Cloudflare Pages 需要一点时间拉取和部署；如果 CDN 上仍是旧 HTML，先确认 Pages 的部署状态，再按需要刷新浏览器或清理缓存，而不是急着反复改代码。</p>
+<h2 id="五、几个踩过的坑"><a href="#五、几个踩过的坑" class="headerlink" title="五、几个踩过的坑"></a>五、几个踩过的坑</h2><h3 id="1-主题默认配置不是你的配置"><a href="#1-主题默认配置不是你的配置" class="headerlink" title="1. 主题默认配置不是你的配置"></a>1. 主题默认配置不是你的配置</h3><p>主题第一次安装时，<code>_config.yml</code> 和主题的 <code>_config.yml</code> 里会有演示站链接、示例文章、示例评论服务地址，甚至默认 SEO 元数据。只改首页看起来没问题，但搜索引擎、分享卡片和社交预览可能仍然指向 <code>example.com</code>。</p>
+<p>这次改造中，我统一修正了这些地方：</p>
+<ul>
+<li>站点 <code>title</code>、<code>author</code>、<code>language</code>、<code>url</code>、<code>description</code>；</li>
+<li>主题的 <code>info.title</code>、<code>info.author</code>、<code>info.url</code>；</li>
+<li>Open Graph 图片与描述；</li>
+<li>导航栏、侧边栏和页脚中的演示链接；</li>
+<li>没有真实后端的评论服务和不必要的音乐播放器。</li>
+</ul>
+<h3 id="2-大图片会拖慢首页"><a href="#2-大图片会拖慢首页" class="headerlink" title="2. 大图片会拖慢首页"></a>2. 大图片会拖慢首页</h3><p>原来的首页横幅图片有 7.5 MB。横幅会在首页加载时立即请求，图片不压缩的话，移动网络下首屏体验会很差。后来我用脚本把照片缩到 2400 × 1600，并导出为渐进式 JPEG，体积降到约 450 KB；同时生成了一张压暗的深色模式版本。</p>
+<p>对于个人项目的截图和封面，也应该在入库前压缩。图片不是“能显示就行”，它会直接进入首屏。</p>
+<h3 id="3-静态应用不要交给-Markdown-渲染"><a href="#3-静态应用不要交给-Markdown-渲染" class="headerlink" title="3. 静态应用不要交给 Markdown 渲染"></a>3. 静态应用不要交给 Markdown 渲染</h3><p>族谱应用是一份完整的独立 HTML，里面有内联样式、Canvas 脚本和大量字符串模板。如果把它直接写进 Markdown 页面，Markdown 渲染器可能改写它的 HTML，主题的 Swup 单页导航也可能尝试接管它的脚本生命周期。</p>
+<p>把它放到自己的目录并配置 <code>skip_render</code>，再用普通链接进入，可以同时保持两边简单：博客继续由 Hexo 管理，工具继续是一份可以单独运行的单文件页面。</p>
+<h3 id="4-校验要检查“文件存在”之外的语义"><a href="#4-校验要检查“文件存在”之外的语义" class="headerlink" title="4. 校验要检查“文件存在”之外的语义"></a>4. 校验要检查“文件存在”之外的语义</h3><p><code>public/projects/genealogy/index.html</code> 存在，不代表应用能正常工作。我会至少检查：</p>
+<ul>
+<li>页面标题、描述、canonical 和 Open Graph 是否为真实站点信息；</li>
+<li>导航与项目链接是否指向存在的页面；</li>
+<li>首页是否还残留 Hello World、示例链接或错误域名；</li>
+<li>Feed、Sitemap 和站内搜索索引是否生成；</li>
+<li>静态应用是否被原样复制，而不是被主题模板包裹；</li>
+<li>用浏览器验证应用的核心交互和移动端布局。</li>
+</ul>
+<p>这些检查看起来琐碎，但比上线后凭访问日志找问题便宜得多。</p>
+<h2 id="六、这套流程适合什么样的站点"><a href="#六、这套流程适合什么样的站点" class="headerlink" title="六、这套流程适合什么样的站点"></a>六、这套流程适合什么样的站点</h2><p>Hexo + GitHub + Cloudflare Pages 很适合以内容为主、交互逻辑放在静态页面里的个人站点：没有服务器要维护，构建产物可回滚，部署由一次 Git 推送触发。它的边界也很清楚：评论、登录、表单提交这类需要服务端状态的功能，需要另外接服务，或者在纯前端工具里明确选择“数据只保存在本地”。</p>
+<p>对我来说，这套流程最大的价值不是“免费托管”，而是把发布变成一条<strong>可重复、可验证的路径</strong>。写作时只需要关心内容和代码，发布时按同一套命令执行，出问题时从本地构建、GitHub 提交、Cloudflare 部署到浏览器缓存逐段排查即可。</p>
+<p>如果你也维护类似的博客，建议先把站点元数据、导航、示例内容和图片整理一遍，再把发布流程写下来。站点看起来更完整，后续每次发布也会更从容。</p>
+
+		</div>
+
+		
+		<div class="post-copyright-info w-full my-8 px-2 sm:px-6 md:px-8">
+			<div class="article-copyright-info-container">
+    <ul>
+        <li><strong>标题:</strong> 把 Hexo 博客交给 GitHub 与 Cloudflare Pages：一套可重复的静态发布流程</li>
+        <li><strong>作者:</strong> 陈铁山</li>
+        <li><strong>创建于
+                :</strong> 2026-12-27 16:20:00</li>
+        
+            <li>
+                <strong>更新于
+                    :</strong> 2026-12-27 16:20:00
+            </li>
+        
+        <li>
+            <strong>链接:</strong> https://www.chentieshan.top/posts/hexo-cloudflare-pages-pipeline/
+        </li>
+        <li>
+            <strong>
+                版权声明:
+            </strong>
+            
+
+            
+                本文章采用 <a class="license" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-nc-sa/4.0">CC BY-NC-SA 4.0</a> 进行许可。
+            
+        </li>
+    </ul>
+</div>
+
+		</div>
+		
+
+		
+		<ul class="post-tags-box text-lg mt-1.5 flex-wrap justify-center flex md:hidden">
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/Hexo/">#Hexo</a>&nbsp;
+			</li>
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/Cloudflare-Pages/">#Cloudflare Pages</a>&nbsp;
+			</li>
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/GitHub/">#GitHub</a>&nbsp;
+			</li>
+			
+			<li class="tag-item mx-0.5">
+				<a href="/tags/%E9%9D%99%E6%80%81%E7%AB%99%E7%82%B9/">#静态站点</a>&nbsp;
+			</li>
+			
+		</ul>
+		
+
+		
+
+		
+		<div class="article-nav my-8 flex justify-between items-center px-2 sm:px-6 md:px-8">
+			
+			<div class="article-prev border-border-color shadow-redefine-flat shadow-shadow-color-2 rounded-medium px-4 py-2 hover:shadow-redefine-flat-hover hover:shadow-shadow-color-2">
+				<a class="prev" rel="prev" href="/posts/static-app-mobile-checklist/">
+					<span class="left arrow-icon flex justify-center items-center">
+						<i class="fa-solid fa-chevron-left"></i>
+					</span>
+					<span class="title flex justify-center items-center">
+						<span class="post-nav-title-item truncate max-w-48">单页应用上线前的最后一公里：移动端、触控与数据安全</span>
+						<span class="post-nav-item">上一篇</span>
+					</span>
+				</a>
+			</div>
+			
+			
+		</div>
+		
+
+
+		
+	</div>
+
+	
+	<div class="toc-content-container">
+		<div class="post-toc-wrap">
+	<div class="post-toc">
+		<div class="toc-title">目录</div>
+		<div class="page-title">把 Hexo 博客交给 GitHub 与 Cloudflare Pages：一套可重复的静态发布流程</div>
+		<ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E6%95%B4%E4%BD%93%E9%93%BE%E8%B7%AF"><span class="nav-text">一、整体链路</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81%E6%9C%AC%E5%9C%B0%E5%B7%A5%E7%A8%8B%E9%87%8C%E6%9C%89%E4%BB%80%E4%B9%88"><span class="nav-text">二、本地工程里有什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81%E6%9C%AC%E5%9C%B0%E7%94%9F%E6%88%90%E4%B8%8E%E6%A3%80%E6%9F%A5"><span class="nav-text">三、本地生成与检查</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E6%8E%A8%E9%80%81%E4%B8%8E%E8%87%AA%E5%8A%A8%E5%8F%91%E5%B8%83"><span class="nav-text">四、推送与自动发布</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81%E5%87%A0%E4%B8%AA%E8%B8%A9%E8%BF%87%E7%9A%84%E5%9D%91"><span class="nav-text">五、几个踩过的坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-%E4%B8%BB%E9%A2%98%E9%BB%98%E8%AE%A4%E9%85%8D%E7%BD%AE%E4%B8%8D%E6%98%AF%E4%BD%A0%E7%9A%84%E9%85%8D%E7%BD%AE"><span class="nav-text">1. 主题默认配置不是你的配置</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-%E5%A4%A7%E5%9B%BE%E7%89%87%E4%BC%9A%E6%8B%96%E6%85%A2%E9%A6%96%E9%A1%B5"><span class="nav-text">2. 大图片会拖慢首页</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-%E9%9D%99%E6%80%81%E5%BA%94%E7%94%A8%E4%B8%8D%E8%A6%81%E4%BA%A4%E7%BB%99-Markdown-%E6%B8%B2%E6%9F%93"><span class="nav-text">3. 静态应用不要交给 Markdown 渲染</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#4-%E6%A0%A1%E9%AA%8C%E8%A6%81%E6%A3%80%E6%9F%A5%E2%80%9C%E6%96%87%E4%BB%B6%E5%AD%98%E5%9C%A8%E2%80%9D%E4%B9%8B%E5%A4%96%E7%9A%84%E8%AF%AD%E4%B9%89"><span class="nav-text">4. 校验要检查“文件存在”之外的语义</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AD%E3%80%81%E8%BF%99%E5%A5%97%E6%B5%81%E7%A8%8B%E9%80%82%E5%90%88%E4%BB%80%E4%B9%88%E6%A0%B7%E7%9A%84%E7%AB%99%E7%82%B9"><span class="nav-text">六、这套流程适合什么样的站点</span></a></li></ol>
+
+	</div>
+</div>
+	</div>
+	
+</div>
+
+			</div>
+
+			
+		</div>
+
+		<div class="main-content-footer">
+			<footer class="footer mt-5 py-5 h-auto text-base text-third-text-color relative border-t-2 border-t-border-color">
+    <div class="info-container py-3 text-center">
+        
+            <div class="customize-info my-1">记录项目，也记录方法。</div>
+        
+        <div class="text-center">
+            &copy;
+            
+              <span>2026</span>
+              -
+            
+            2026&nbsp;&nbsp;<i class="fa-solid fa-heart fa-beat" style="--fa-animation-duration: 0.5s; color: #f54545"></i>&nbsp;&nbsp;<a href="/">陈铁山</a>
+            
+                
+                <p class="post-count space-x-0.5">
+                    <span>
+                        共撰写了 3 篇文章
+                    </span>
+                    
+                        <span>
+                            共 6.8k 字
+                        </span>
+                    
+                </p>
+            
+        </div>
+        
+        <div class="relative text-center lg:absolute lg:left-[20px] lg:top-1/2 lg:-translate-y-1/2 lg:text-left">
+            <span class="lg:block text-sm">由 <?xml version="1.0" encoding="utf-8"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg class="relative top-[2px] inline-block align-baseline" version="1.1" id="圖層_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="1rem" height="1rem" viewBox="0 0 512 512" enable-background="new 0 0 512 512" xml:space="preserve"><path fill="#0E83CD" d="M256.4,25.8l-200,115.5L56,371.5l199.6,114.7l200-115.5l0.4-230.2L256.4,25.8z M349,354.6l-18.4,10.7l-18.6-11V275H200v79.6l-18.4,10.7l-18.6-11v-197l18.5-10.6l18.5,10.8V237h112v-79.6l18.5-10.6l18.5,10.8V354.6z"/></svg><a target="_blank" class="text-base" href="https://hexo.io">Hexo</a> 驱动</span>
+            <span class="text-sm lg:block">主题&nbsp;<a class="text-base" target="_blank" href="https://github.com/EvanNotFound/hexo-theme-redefine">Redefine v2.9.0</a></span>
+        </div>
+        
+        
+            <div>
+                博客已运行 <span class="odometer" id="runtime_days" ></span> 天 <span class="odometer" id="runtime_hours"></span> 小时 <span class="odometer" id="runtime_minutes"></span> 分钟 <span class="odometer" id="runtime_seconds"></span> 秒
+            </div>
+        
+        
+            <script data-swup-reload-script>
+                try {
+                    function odometer_init() {
+                    const elements = document.querySelectorAll('.odometer');
+                    elements.forEach(el => {
+                        new Odometer({
+                            el,
+                            format: '( ddd).dd',
+                            duration: 200
+                        });
+                    });
+                    }
+                    odometer_init();
+                } catch (error) {}
+            </script>
+        
+        
+            
+        
+    </div>  
+</footer>
+		</div>
+	</div>
+
+	
+	<div class="post-tools">
+		<div class="post-tools-container">
+	<ul class="article-tools-list">
+		<!-- TOC aside toggle -->
+		
+		<li class="right-bottom-tools page-aside-toggle">
+			<i class="fa-regular fa-outdent"></i>
+		</li>
+		
+
+		<!-- go comment -->
+		
+	</ul>
+</div>
+	</div>
+	
+
+	<div class="right-side-tools-container">
+		<div class="side-tools-container">
+	<ul class="hidden-tools-list">
+		<li class="right-bottom-tools tool-font-adjust-plus flex justify-center items-center">
+			<i class="fa-regular fa-magnifying-glass-plus"></i>
+		</li>
+
+		<li class="right-bottom-tools tool-font-adjust-minus flex justify-center items-center">
+			<i class="fa-regular fa-magnifying-glass-minus"></i>
+		</li>
+
+		<li class="right-bottom-tools tool-dark-light-toggle flex justify-center items-center">
+			<i class="fa-regular fa-moon"></i>
+		</li>
+
+		<!-- rss -->
+		
+		<li class="right-bottom-tools rss flex justify-center items-center">
+			<a class="flex justify-center items-center" href="/atom.xml" target="_blank">
+				<i class="fa-regular fa-rss"></i>
+			</a>
+		</li>
+		
+
+		
+
+		<li class="right-bottom-tools tool-scroll-to-bottom flex justify-center items-center">
+			<i class="fa-regular fa-arrow-down"></i>
+		</li>
+	</ul>
+
+	<ul class="visible-tools-list">
+		<li class="right-bottom-tools toggle-tools-list flex justify-center items-center">
+			<i class="fa-regular fa-cog fa-spin"></i>
+		</li>
+		
+		<li class="right-bottom-tools tool-scroll-to-top flex justify-center items-center">
+			<i class="arrow-up fas fa-arrow-up"></i>
+			<span class="percent"></span>
+		</li>
+		
+		
+	</ul>
+</div>
+	</div>
+
+	<div class="image-viewer-container" role="dialog" aria-modal="true" aria-label="图片查看器">
+	<button class="image-viewer-close" type="button" aria-label="关闭">
+		<i class="fa-solid fa-xmark"></i>
+	</button>
+	<button class="image-viewer-prev" type="button" aria-label="上一页">
+		<i class="fa-solid fa-chevron-left"></i>
+	</button>
+	<div class="image-viewer-frame">
+		<img src="" alt="">
+	</div>
+	<div class="image-viewer-exif-panel hidden absolute left-1/2 bottom-20 -translate-x-1/2 w-[min(92vw,420px)] max-h-[60vh] overflow-hidden rounded-2xl bg-background-color-transparent-80 p-4 text-left shadow-redefine-flat backdrop-blur-md" role="dialog" aria-label="EXIF" aria-hidden="true">
+		<div class="flex items-center justify-between mb-3">
+			<span class="text-sm font-semibold text-first-text-color">EXIF</span>
+			<button class="image-viewer-exif-close flex h-8 w-8 items-center justify-center rounded-full bg-background-color-transparent-80 text-first-text-color transition hover:bg-background-color-transparent-40" type="button" aria-label="关闭">
+				<i class="fa-solid fa-xmark text-[0.65rem]"></i>
+			</button>
+		</div>
+		<div class="image-viewer-exif-cards grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1 scrollbar-hide"></div>
+		<template class="image-viewer-exif-card-template">
+			<div class="rounded-lg bg-background-color-transparent-40 px-3 py-2">
+				<div class="image-viewer-exif-card-header flex items-center gap-2 mb-1">
+					<i class="image-viewer-exif-card-icon fa-solid fa-circle-info text-xs text-third-text-color"></i>
+					<div class="image-viewer-exif-card-title text-xs font-semibold text-first-text-color"></div>
+				</div>
+				<div class="image-viewer-exif-card-items flex flex-col gap-1"></div>
+			</div>
+		</template>
+	</div>
+	<button class="image-viewer-exif-toggle flex items-center gap-2 hidden absolute left-1/2 bottom-6 -translate-x-1/2 rounded-full border border-border-color bg-background-color-transparent-80 px-4 py-2 text-first-text-color backdrop-blur-md transition hover:bg-background-color-transparent-40" type="button" aria-label="EXIF" aria-expanded="false">
+		<i class="fa-solid fa-circle-info text-xs"></i>
+		<span class="text-xs font-semibold uppercase tracking-wider">EXIF</span>
+	</button>
+	<button class="image-viewer-next" type="button" aria-label="下一页">
+		<i class="fa-solid fa-chevron-right"></i>
+	</button>
+</div>
+
+
+	
+	<div class="search-pop-overlay">
+	<div class="popup search-popup">
+		<div class="search-header">
+			<span class="search-input-field-pre">
+				<i class="fa-solid fa-keyboard"></i>
+			</span>
+			<div class="search-input-container">
+				<input autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="站内搜索您需要的内容..." spellcheck="false" type="search" class="search-input">
+			</div>
+			<span class="popup-btn-close">
+				<i class="fa-solid fa-times"></i>
+			</span>
+		</div>
+		<div id="search-result">
+			<div id="no-result">
+				<i class="fa-solid fa-spinner fa-spin-pulse fa-5x fa-fw"></i>
+			</div>
+		</div>
+	</div>
+</div>
+	
+
+</main>
+
+
+
+<script src="/js/build/libs/Swup.min.js"></script>
+
+<script src="/js/build/libs/SwupSlideTheme.min.js"></script>
+
+<script src="/js/build/libs/SwupScriptsPlugin.min.js"></script>
+
+<script src="/js/build/libs/SwupProgressPlugin.min.js"></script>
+
+<script src="/js/build/libs/SwupScrollPlugin.min.js"></script>
+
+<script src="/js/build/libs/SwupPreloadPlugin.min.js"></script>
+
+<script>
+    window.swup = new Swup({
+        plugins: [
+            new SwupScriptsPlugin({
+                optin: true,
+            }),
+            new SwupProgressPlugin(),
+            new SwupScrollPlugin({
+                offset: 80,
+            }),
+            new SwupSlideTheme({
+                mainElement: ".main-content-body",
+            }),
+            new SwupPreloadPlugin(),
+        ],
+        containers: ["#swup"],
+    });
+
+    window.dispatchEvent(
+        new CustomEvent("redefine:swup:ready", {
+            detail: {
+                swup: window.swup,
+            },
+        }),
+    );
+</script>
+
+
+
+
+	
+<script src="/js/build/main.js" type="module"></script>
+
+
+
+    
+<script src="/js/build/libs/odometer.min.js"></script>
+
+    
+<link rel="stylesheet" href="/assets/odometer-theme-minimal.css">
+
+
+
+
+
+
+
+  
+<script src="/js/build/libs/Typed.min.js"></script>
+
+
+
+
+
+
+
+
+
+
+<script src="/js/build/libs/moment-with-locales.min.js" data-swup-reload-script=""></script>
+
+
+
+	
+</body>
+
+</html>
