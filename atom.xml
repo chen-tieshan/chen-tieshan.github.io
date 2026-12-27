@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>山琦壮壮Ya</title>
-  <icon>https://www.chentieshan.top/images/favicon.png</icon>
+  <icon>https://www.chentieshan.top/images/favicon-cat.png</icon>
   <subtitle>陈铁山的项目与技术笔记</subtitle>
   <link href="https://www.chentieshan.top/atom.xml" rel="self"/>
   
@@ -60,13 +60,13 @@
     <category term="前端" scheme="https://www.chentieshan.top/categories/%E5%89%8D%E7%AB%AF/"/>
     
     
+    <category term="JavaScript" scheme="https://www.chentieshan.top/tags/JavaScript/"/>
+    
     <category term="移动端" scheme="https://www.chentieshan.top/tags/%E7%A7%BB%E5%8A%A8%E7%AB%AF/"/>
     
     <category term="交互设计" scheme="https://www.chentieshan.top/tags/%E4%BA%A4%E4%BA%92%E8%AE%BE%E8%AE%A1/"/>
     
     <category term="数据安全" scheme="https://www.chentieshan.top/tags/%E6%95%B0%E6%8D%AE%E5%AE%89%E5%85%A8/"/>
-    
-    <category term="JavaScript" scheme="https://www.chentieshan.top/tags/JavaScript/"/>
     
   </entry>
   

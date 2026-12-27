@@ -522,8 +522,8 @@ html.dark .cs-project-card {
 }
 
 @media (max-width: 640px) {
-  /* Keep the two people centered in the frame and below the nav bar:
-     36% horizontal object-position centers the couple; the downward
+  /* Keep the two people left of center so the sea opens up on the right:
+     41% horizontal object-position moves the couple slightly left; the downward
      translation puts their faces around the vertical midpoint. */
   .home-banner-container .home-banner-background {
     scale: 1.25 !important;
@@ -531,7 +531,7 @@ html.dark .cs-project-card {
   }
 
   .home-banner-container .home-banner-background img {
-    object-position: 36% 50% !important;
+    object-position: 41% 50% !important;
   }
 
   /* The text card moves below both faces instead of covering them. */
