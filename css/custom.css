@@ -212,6 +212,14 @@ html.dark .cs-chip {
   display: none;
 }
 
+/* The theme reserves only 0.1em of right padding for external-link arrows.
+   Those arrows are hidden on custom buttons, so restore the same horizontal
+   padding on both sides to keep the label centered. */
+.cs-btn.link,
+.markdown-body a.cs-btn.link {
+  padding-right: 1.05rem !important;
+}
+
 /* ---------- Homepage featured project ---------- */
 .cs-home-feature {
   position: relative;
