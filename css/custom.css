@@ -56,6 +56,20 @@ html.dark .navbar-container .right .desktop .navbar-list .navbar-item a::after {
   background: #e2b97f !important;
 }
 
+/* The theme collapses the desktop menu at 768px. With the extra article item,
+   switch to the existing drawer earlier so labels and the site name never wrap. */
+@media (max-width: 960px) {
+  .navbar-container .right .desktop {
+    display: none !important;
+  }
+
+  .navbar-container .right .mobile .icon-item {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 /* ---------- Home banner: transparent frosted glass + handwriting type ---------- */
 .home-banner-container .content {
   padding: 104px 20px 122px;

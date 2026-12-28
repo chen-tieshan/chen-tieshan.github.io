@@ -203,6 +203,7 @@ button.listRow.sel{background:linear-gradient(135deg,rgba(159,29,32,.08),rgba(15
 .nmBtn:focus-visible{outline:2px solid #9f1d20;outline-offset:3px}
 .stat b{overflow-wrap:anywhere}
 .hint-mobile{display:none}
+.hud-mobile{display:none}
 .foot-sep{margin:0 6px}
 footer a{color:#7f1d1d;text-decoration:none;font-weight:600;border-bottom:1px dotted rgba(127,29,29,.45)}
 footer a:hover{border-bottom-style:solid}
@@ -231,6 +232,8 @@ footer a:hover{border-bottom-style:solid}
   .tree-toolbar .mini{padding:5px 9px;font-size:11px}
   #personList,#simList{max-height:44vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-right:2px}
   .hud{left:8px;bottom:8px;font-size:10px;padding:4px 8px;max-width:calc(100% - 16px)}
+  .hud-desktop{display:none}
+  .hud-mobile{display:inline}
   .mask{padding:12px}
   .sheet{padding:20px 18px 22px;max-height:90vh;border-radius:14px}
   .sheet h2{font-size:20px;padding-right:32px}
@@ -317,7 +320,7 @@ footer a:hover{border-bottom-style:solid}
     <div class="tree-toolbar">
       <span id="egoTag">主人物视角</span>
       <span class="hint-desktop">左键旋转 · 右键平移 · 滚轮缩放 · 点击人物切换主视角</span>
-      <span class="hint-mobile">单指平移 · 双指旋转/缩放 · 轻点人物切换主视角</span>
+      <span class="hint-mobile">单指平移 · 双指放大/缩小 · 轻点人物切换主视角</span>
       <span class="spacer"></span>
       <button class="mini ghost" id="btnFocus" type="button">只看直系</button>
 
@@ -326,9 +329,9 @@ footer a:hover{border-bottom-style:solid}
       <button class="mini ghost" id="btnFit" type="button">适应视图</button>
     </div>
     <div id="treeWrap">
-      <canvas id="tree" aria-label="三维族谱视图：可拖拽旋转、滚轮缩放"></canvas>
-      <div id="nodeTip"></div>
-      <div class="hud">三维世系视图 · 每一世一张平板 · 旋转缩放查看层次</div>
+<canvas id="tree" aria-label="三维族谱视图：支持平移与缩放，点击人物切换主视角"></canvas>
+<div id="nodeTip"></div>
+<div class="hud"><span class="hud-desktop">三维世系视图 · 每一世一张平板 · 旋转缩放查看层次</span><span class="hud-mobile">三维世系视图 · 每一世一张平板 · 平移缩放查看层次</span></div>
       <div id="emptyTree">
         <div class="seal" style="width:64px;height:64px;font-size:34px;border-radius:14px">族</div>
         <div>族谱画布<br>从左侧添加第一位人物（本人），<br>族谱关系线将自动生成</div>
@@ -342,7 +345,7 @@ footer a:hover{border-bottom-style:solid}
       <h3 id="simListTitle">基因相似度一览</h3>
       <div id="simList"></div>
     </section>
-    <section class="card">
+    <section class="card" id="principleCard">
       <h3>计算原理</h3>
       <div class="note">
         按<b>孟德尔遗传规律</b>计算亲缘系数：随机取自两人的两个等位基因同源的概率。普通家系与「枚举血缘路径」等价，近亲婚配的家系用共祖系数递推，不会重复计数。<br>
@@ -1714,9 +1717,8 @@ const VIEW=(function(){
     ready=true;
     const pointerDist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
     const pointerCenter=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
-    const normalizeAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
     cv.addEventListener('pointerdown',e=>{
-      /* 鼠标沿用原操作；触屏：单指平移，双指旋转并缩放（张开放大、合拢缩小） */
+      /* 鼠标沿用原操作；触屏：单指平移，双指缩放（张开放大、合拢缩小），不旋转 */
       if(e.pointerType==='mouse'&&e.button!==0&&e.button!==1&&e.button!==2) return;
       if(pointers.size>=2) return;
       if(e.button===1||e.button===2) e.preventDefault();
@@ -1735,9 +1737,8 @@ const VIEW=(function(){
         const r=cv.getBoundingClientRect();
         drag=null;
         pinch={
-          d0:Math.max(1,pointerDist(a,b)),angle0:Math.atan2(b.y-a.y,b.x-a.x),
-          cx0:c.x,cy0:c.y,zx:c.x-r.left,zy:c.y-r.top,
-          yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,tx:cam.tx,ty:cam.ty,tz:cam.tz,moved:false
+          d0:Math.max(1,pointerDist(a,b)),zx:c.x-r.left,zy:c.y-r.top,
+          dist:cam.dist,tx:cam.tx,ty:cam.ty,tz:cam.tz,moved:false
         };
         if(hoverId){hoverId=null;draw();}
       }
@@ -1751,22 +1752,13 @@ const VIEW=(function(){
       if(pinch&&pointers.size>=2){
         const [a,b]=[...pointers.values()].slice(0,2);
         const d=Math.max(1,pointerDist(a,b));
-        const angle=Math.atan2(b.y-a.y,b.x-a.x);
-        const c=pointerCenter(a,b);
-        const dDelta=d-pinch.d0;
-        const aDelta=normalizeAngle(angle-pinch.angle0);
-        const cDelta=Math.hypot(c.x-pinch.cx0,c.y-pinch.cy0);
-        if(Math.abs(dDelta)>1.2||Math.abs(aDelta)>0.018||cDelta>1.2) pinch.moved=true;
+        if(Math.abs(d-pinch.d0)>1.2) pinch.moved=true;
         if(pinch.moved){
-          /* 每次都从双指按下时的相机状态重算，避免两个 pointermove 先后到达时误差累积。 */
-          cam.yaw=pinch.yaw; cam.pitch=pinch.pitch; cam.dist=pinch.dist;
-          cam.tx=pinch.tx; cam.ty=pinch.ty; cam.tz=pinch.tz;
+          /* 双指只缩放：每次都从按下时的相机状态重算，不改水平角、俯仰角，也不响应双指位移。 */
+          cam.dist=pinch.dist; cam.tx=pinch.tx; cam.ty=pinch.ty; cam.tz=pinch.tz;
           /* 手指张开 → d 变大 → 放大；手指合拢 → d 变小 → 缩小 */
           const factor=d/pinch.d0;
           if(Math.abs(factor-1)>0.001) zoomAt(pinch.zx,pinch.zy,factor);
-          /* 双指一起拖动时旋转视角；两指相对转动（旋转手势）同样改变水平角 */
-          cam.yaw=pinch.yaw+(c.x-pinch.cx0)*0.0055-aDelta;
-          cam.pitch=clamp(pinch.pitch+(c.y-pinch.cy0)*0.0045,-0.55,1.30);
           navigated=true;
           draw();
         }
@@ -2409,7 +2401,22 @@ function closeAbout(){
   $('#btnAbout').focus();
 }
 
+/* 手机端把「计算原理」放到最后（家族统计之后）；桌面端留在右侧信息栏。 */
+function syncPrinciplePlacement(){
+  const card=$('#principleCard'), left=$('#left'), right=$('#right');
+  if(!card||!left||!right) return;
+  const mobile=window.matchMedia&&window.matchMedia('(max-width: 960px)').matches;
+  const target=mobile?left:right;
+  if(card.parentElement!==target) target.appendChild(card);
+}
+
 function setupEvents(){
+  syncPrinciplePlacement();
+  if(window.matchMedia){
+    const layoutQuery=window.matchMedia('(max-width: 960px)');
+    if(layoutQuery.addEventListener) layoutQuery.addEventListener('change',syncPrinciplePlacement);
+    else if(layoutQuery.addListener) layoutQuery.addListener(syncPrinciplePlacement);
+  }
   const wrap=$('#treeWrap');
   $('#addBtn').onclick=onAdd;
   $('#inpName').addEventListener('keydown',e=>{if(e.key==='Enter')onAdd()});
@@ -2475,91 +2482,47 @@ function setupEvents(){
   window.addEventListener('resize',()=>VIEW.onResize());
 }
 
-/* ================= 示例族谱：5 代 77 人 =================
+/* ================= 示例族谱：4 代 35 人 =================
    含：一人两配偶（陈建国 / 王建萍）、同父异母、同母异父、姑表婚、
    跨家族联姻（陈×王、陈×郑、陈×黄）等。点「示例族谱」可随时重新载入。 */
-/* ================= 示例族谱：5 代 77 人 =================
-   含：一人两配偶（陈建国 / 王建萍）、同父异母、同母异父、姑表婚、
-   跨家族联姻（陈×王、陈×郑、陈×黄）等。点「示例族谱」可随时重新载入。 */
-const DEMO_SEED={egoId:"25",nextId:78,persons:[
-  {"id":"1","name":"陈守仁","gender":"male","fatherId":null,"motherId":null,"spouseIds":["2"],"placeholder":false,"created":1700003600000},
-  {"id":"2","name":"王秀兰","gender":"female","fatherId":null,"motherId":null,"spouseIds":["1"],"placeholder":false,"created":1700007200000},
-  {"id":"3","name":"王德海","gender":"male","fatherId":null,"motherId":null,"spouseIds":["4"],"placeholder":false,"created":1700010800000},
-  {"id":"4","name":"李凤英","gender":"female","fatherId":null,"motherId":null,"spouseIds":["3"],"placeholder":false,"created":1700014400000},
-  {"id":"5","name":"陈建国","gender":"male","fatherId":"1","motherId":"2","spouseIds":["11","12"],"placeholder":false,"created":1700018000000},
-  {"id":"6","name":"陈建华","gender":"male","fatherId":"1","motherId":"2","spouseIds":["13"],"placeholder":false,"created":1700021600000},
-  {"id":"7","name":"陈建民","gender":"male","fatherId":"1","motherId":"2","spouseIds":["14"],"placeholder":false,"created":1700025200000},
-  {"id":"8","name":"陈建英","gender":"female","fatherId":"1","motherId":"2","spouseIds":["15"],"placeholder":false,"created":1700028800000},
-  {"id":"9","name":"王建军","gender":"male","fatherId":"3","motherId":"4","spouseIds":["16"],"placeholder":false,"created":1700032400000},
-  {"id":"10","name":"王建萍","gender":"female","fatherId":"3","motherId":"4","spouseIds":["17","18"],"placeholder":false,"created":1700036000000},
-  {"id":"11","name":"林淑贞","gender":"female","fatherId":null,"motherId":null,"spouseIds":["5"],"placeholder":false,"created":1700039600000},
-  {"id":"12","name":"周慧敏","gender":"female","fatherId":null,"motherId":null,"spouseIds":["5"],"placeholder":false,"created":1700043200000},
-  {"id":"13","name":"吴丽萍","gender":"female","fatherId":null,"motherId":null,"spouseIds":["6"],"placeholder":false,"created":1700046800000},
-  {"id":"14","name":"张桂芳","gender":"female","fatherId":null,"motherId":null,"spouseIds":["7"],"placeholder":false,"created":1700050400000},
-  {"id":"15","name":"赵国强","gender":"male","fatherId":null,"motherId":null,"spouseIds":["8"],"placeholder":false,"created":1700054000000},
-  {"id":"16","name":"刘桂兰","gender":"female","fatherId":null,"motherId":null,"spouseIds":["9"],"placeholder":false,"created":1700057600000},
-  {"id":"17","name":"郑国庆","gender":"male","fatherId":null,"motherId":null,"spouseIds":["10"],"placeholder":false,"created":1700061200000},
-  {"id":"18","name":"黄志明","gender":"male","fatherId":null,"motherId":null,"spouseIds":["10"],"placeholder":false,"created":1700064800000},
-  {"id":"19","name":"陈志远","gender":"male","fatherId":"5","motherId":"11","spouseIds":["37"],"placeholder":false,"created":1700068400000},
-  {"id":"20","name":"陈志强","gender":"male","fatherId":"5","motherId":"11","spouseIds":["38"],"placeholder":false,"created":1700072000000},
-  {"id":"21","name":"陈志红","gender":"female","fatherId":"5","motherId":"11","spouseIds":["32"],"placeholder":false,"created":1700075600000},
-  {"id":"22","name":"陈志明","gender":"male","fatherId":"5","motherId":"12","spouseIds":["36"],"placeholder":false,"created":1700079200000},
-  {"id":"23","name":"陈志兰","gender":"female","fatherId":"5","motherId":"12","spouseIds":["39"],"placeholder":false,"created":1700082800000},
-  {"id":"24","name":"陈志刚","gender":"male","fatherId":"6","motherId":"13","spouseIds":["34"],"placeholder":false,"created":1700086400000},
-  {"id":"25","name":"陈志伟","gender":"male","fatherId":"6","motherId":"13","spouseIds":["35"],"placeholder":false,"created":1700090000000},
-  {"id":"26","name":"陈志敏","gender":"female","fatherId":"6","motherId":"13","spouseIds":["29"],"placeholder":false,"created":1700093600000},
-  {"id":"27","name":"陈雅琴","gender":"female","fatherId":"7","motherId":"14","spouseIds":["40"],"placeholder":false,"created":1700097200000},
-  {"id":"28","name":"陈雅婷","gender":"female","fatherId":"7","motherId":"14","spouseIds":["41"],"placeholder":false,"created":1700100800000},
-  {"id":"29","name":"赵文博","gender":"male","fatherId":"15","motherId":"8","spouseIds":["26"],"placeholder":false,"created":1700104400000},
-  {"id":"30","name":"赵文轩","gender":"male","fatherId":"15","motherId":"8","spouseIds":["42"],"placeholder":false,"created":1700108000000},
-  {"id":"31","name":"赵文静","gender":"female","fatherId":"15","motherId":"8","spouseIds":["44"],"placeholder":false,"created":1700111600000},
-  {"id":"32","name":"王浩然","gender":"male","fatherId":"9","motherId":"16","spouseIds":["21"],"placeholder":false,"created":1700115200000},
-  {"id":"33","name":"王浩宇","gender":"male","fatherId":"9","motherId":"16","spouseIds":["43"],"placeholder":false,"created":1700118800000},
-  {"id":"34","name":"王雨欣","gender":"female","fatherId":"9","motherId":"16","spouseIds":["24"],"placeholder":false,"created":1700122400000},
-  {"id":"35","name":"郑雅雯","gender":"female","fatherId":"17","motherId":"10","spouseIds":["25"],"placeholder":false,"created":1700126000000},
-  {"id":"36","name":"黄静怡","gender":"female","fatherId":"18","motherId":"10","spouseIds":["22"],"placeholder":false,"created":1700129600000},
-  {"id":"37","name":"孙雅琴","gender":"female","fatherId":null,"motherId":null,"spouseIds":["19"],"placeholder":false,"created":1700133200000},
-  {"id":"38","name":"李梦琪","gender":"female","fatherId":null,"motherId":null,"spouseIds":["20"],"placeholder":false,"created":1700136800000},
-  {"id":"39","name":"马思远","gender":"male","fatherId":null,"motherId":null,"spouseIds":["23"],"placeholder":false,"created":1700140400000},
-  {"id":"40","name":"徐佳明","gender":"male","fatherId":null,"motherId":null,"spouseIds":["27"],"placeholder":false,"created":1700144000000},
-  {"id":"41","name":"高志强","gender":"male","fatherId":null,"motherId":null,"spouseIds":["28"],"placeholder":false,"created":1700147600000},
-  {"id":"42","name":"何静","gender":"female","fatherId":null,"motherId":null,"spouseIds":["30"],"placeholder":false,"created":1700151200000},
-  {"id":"43","name":"冯若琳","gender":"female","fatherId":null,"motherId":null,"spouseIds":["33"],"placeholder":false,"created":1700154800000},
-  {"id":"44","name":"朱嘉伟","gender":"male","fatherId":null,"motherId":null,"spouseIds":["31"],"placeholder":false,"created":1700158400000},
-  {"id":"45","name":"陈天佑","gender":"male","fatherId":"19","motherId":"37","spouseIds":["61"],"placeholder":false,"created":1700162000000},
-  {"id":"46","name":"陈心怡","gender":"female","fatherId":"19","motherId":"37","spouseIds":[],"placeholder":false,"created":1700165600000},
-  {"id":"47","name":"陈安然","gender":"female","fatherId":"20","motherId":"38","spouseIds":[],"placeholder":false,"created":1700169200000},
-  {"id":"48","name":"陈嘉禾","gender":"male","fatherId":"24","motherId":"34","spouseIds":["62"],"placeholder":false,"created":1700172800000},
-  {"id":"49","name":"陈嘉宁","gender":"female","fatherId":"24","motherId":"34","spouseIds":[],"placeholder":false,"created":1700176400000},
-  {"id":"50","name":"陈一鸣","gender":"male","fatherId":"25","motherId":"35","spouseIds":["63"],"placeholder":false,"created":1700180000000},
-  {"id":"51","name":"赵思齐","gender":"male","fatherId":"29","motherId":"26","spouseIds":["64"],"placeholder":false,"created":1700183600000},
-  {"id":"52","name":"王承泽","gender":"male","fatherId":"32","motherId":"21","spouseIds":["65"],"placeholder":false,"created":1700187200000},
-  {"id":"53","name":"王承悦","gender":"female","fatherId":"32","motherId":"21","spouseIds":[],"placeholder":false,"created":1700190800000},
-  {"id":"54","name":"陈子墨","gender":"male","fatherId":"22","motherId":"36","spouseIds":[],"placeholder":false,"created":1700194400000},
-  {"id":"55","name":"马嘉怡","gender":"female","fatherId":"39","motherId":"23","spouseIds":["67"],"placeholder":false,"created":1700198000000},
-  {"id":"56","name":"徐子昂","gender":"male","fatherId":"40","motherId":"27","spouseIds":["66"],"placeholder":false,"created":1700201600000},
-  {"id":"57","name":"高梦琪","gender":"female","fatherId":"41","motherId":"28","spouseIds":[],"placeholder":false,"created":1700205200000},
-  {"id":"58","name":"赵思远","gender":"male","fatherId":"30","motherId":"42","spouseIds":[],"placeholder":false,"created":1700208800000},
-  {"id":"59","name":"王思彤","gender":"female","fatherId":"33","motherId":"43","spouseIds":["68"],"placeholder":false,"created":1700212400000},
-  {"id":"60","name":"朱雨桐","gender":"female","fatherId":"44","motherId":"31","spouseIds":[],"placeholder":false,"created":1700216000000},
-  {"id":"61","name":"沈梦瑶","gender":"female","fatherId":null,"motherId":null,"spouseIds":["45"],"placeholder":false,"created":1700219600000},
-  {"id":"62","name":"林可欣","gender":"female","fatherId":null,"motherId":null,"spouseIds":["48"],"placeholder":false,"created":1700223200000},
-  {"id":"63","name":"蒋雅静","gender":"female","fatherId":null,"motherId":null,"spouseIds":["50"],"placeholder":false,"created":1700226800000},
-  {"id":"64","name":"苏婉清","gender":"female","fatherId":null,"motherId":null,"spouseIds":["51"],"placeholder":false,"created":1700230400000},
-  {"id":"65","name":"周诗涵","gender":"female","fatherId":null,"motherId":null,"spouseIds":["52"],"placeholder":false,"created":1700234000000},
-  {"id":"66","name":"吴佳怡","gender":"female","fatherId":null,"motherId":null,"spouseIds":["56"],"placeholder":false,"created":1700237600000},
-  {"id":"67","name":"张启明","gender":"male","fatherId":null,"motherId":null,"spouseIds":["55"],"placeholder":false,"created":1700241200000},
-  {"id":"68","name":"李俊杰","gender":"male","fatherId":null,"motherId":null,"spouseIds":["59"],"placeholder":false,"created":1700244800000},
-  {"id":"69","name":"陈承宇","gender":"male","fatherId":"45","motherId":"61","spouseIds":[],"placeholder":false,"created":1700248400000},
-  {"id":"70","name":"陈承希","gender":"female","fatherId":"45","motherId":"61","spouseIds":[],"placeholder":false,"created":1700252000000},
-  {"id":"71","name":"陈念祖","gender":"male","fatherId":"48","motherId":"62","spouseIds":[],"placeholder":false,"created":1700255600000},
-  {"id":"72","name":"陈书瑶","gender":"female","fatherId":"50","motherId":"63","spouseIds":[],"placeholder":false,"created":1700259200000},
-  {"id":"73","name":"赵启明","gender":"male","fatherId":"51","motherId":"64","spouseIds":[],"placeholder":false,"created":1700262800000},
-  {"id":"74","name":"王沐辰","gender":"male","fatherId":"52","motherId":"65","spouseIds":[],"placeholder":false,"created":1700266400000},
-  {"id":"75","name":"徐一诺","gender":"male","fatherId":"56","motherId":"66","spouseIds":[],"placeholder":false,"created":1700270000000},
-  {"id":"76","name":"张雨萱","gender":"female","fatherId":"67","motherId":"55","spouseIds":[],"placeholder":false,"created":1700273600000},
-  {"id":"77","name":"李知遥","gender":"female","fatherId":"68","motherId":"59","spouseIds":[],"placeholder":false,"created":1700277200000}
+const DEMO_SEED={egoId:"22",nextId:36,persons:[
+  {"id":"1","name":"陈守仁","gender":"male","fatherId":null,"motherId":null,"spouseIds":["2"],"placeholder":false,"created":1700000000000},
+  {"id":"2","name":"王秀兰","gender":"female","fatherId":null,"motherId":null,"spouseIds":["1"],"placeholder":false,"created":1700003600000},
+  {"id":"3","name":"王德海","gender":"male","fatherId":null,"motherId":null,"spouseIds":["4"],"placeholder":false,"created":1700007200000},
+  {"id":"4","name":"李凤英","gender":"female","fatherId":null,"motherId":null,"spouseIds":["3"],"placeholder":false,"created":1700010800000},
+  {"id":"5","name":"陈建国","gender":"male","fatherId":"1","motherId":"2","spouseIds":["6","7"],"placeholder":false,"created":1700014400000},
+  {"id":"6","name":"林淑贞","gender":"female","fatherId":null,"motherId":null,"spouseIds":["5"],"placeholder":false,"created":1700018000000},
+  {"id":"7","name":"周慧敏","gender":"female","fatherId":null,"motherId":null,"spouseIds":["5"],"placeholder":false,"created":1700021600000},
+  {"id":"8","name":"陈建华","gender":"male","fatherId":"1","motherId":"2","spouseIds":["9"],"placeholder":false,"created":1700025200000},
+  {"id":"9","name":"吴丽萍","gender":"female","fatherId":null,"motherId":null,"spouseIds":["8"],"placeholder":false,"created":1700028800000},
+  {"id":"10","name":"陈建英","gender":"female","fatherId":"1","motherId":"2","spouseIds":["11"],"placeholder":false,"created":1700032400000},
+  {"id":"11","name":"赵国强","gender":"male","fatherId":null,"motherId":null,"spouseIds":["10"],"placeholder":false,"created":1700036000000},
+  {"id":"12","name":"王建军","gender":"male","fatherId":"3","motherId":"4","spouseIds":["13"],"placeholder":false,"created":1700039600000},
+  {"id":"13","name":"刘桂兰","gender":"female","fatherId":null,"motherId":null,"spouseIds":["12"],"placeholder":false,"created":1700043200000},
+  {"id":"14","name":"王建萍","gender":"female","fatherId":"3","motherId":"4","spouseIds":["15","16"],"placeholder":false,"created":1700046800000},
+  {"id":"15","name":"郑国庆","gender":"male","fatherId":null,"motherId":null,"spouseIds":["14"],"placeholder":false,"created":1700050400000},
+  {"id":"16","name":"黄志明","gender":"male","fatherId":null,"motherId":null,"spouseIds":["14"],"placeholder":false,"created":1700054000000},
+  {"id":"17","name":"陈志远","gender":"male","fatherId":"5","motherId":"6","spouseIds":["29"],"placeholder":false,"created":1700057600000},
+  {"id":"18","name":"陈志强","gender":"male","fatherId":"5","motherId":"6","spouseIds":[],"placeholder":false,"created":1700061200000},
+  {"id":"19","name":"陈志红","gender":"female","fatherId":"5","motherId":"6","spouseIds":["25"],"placeholder":false,"created":1700064800000},
+  {"id":"20","name":"陈志明","gender":"male","fatherId":"5","motherId":"7","spouseIds":[],"placeholder":false,"created":1700068400000},
+  {"id":"21","name":"陈志刚","gender":"male","fatherId":"8","motherId":"9","spouseIds":["26"],"placeholder":false,"created":1700072000000},
+  {"id":"22","name":"陈志伟","gender":"male","fatherId":"8","motherId":"9","spouseIds":["27"],"placeholder":false,"created":1700075600000},
+  {"id":"23","name":"陈志敏","gender":"female","fatherId":"8","motherId":"9","spouseIds":["24"],"placeholder":false,"created":1700079200000},
+  {"id":"24","name":"赵文博","gender":"male","fatherId":"11","motherId":"10","spouseIds":["23"],"placeholder":false,"created":1700082800000},
+  {"id":"25","name":"王浩然","gender":"male","fatherId":"12","motherId":"13","spouseIds":["19"],"placeholder":false,"created":1700086400000},
+  {"id":"26","name":"王雨欣","gender":"female","fatherId":"12","motherId":"13","spouseIds":["21"],"placeholder":false,"created":1700090000000},
+  {"id":"27","name":"郑雅雯","gender":"female","fatherId":"15","motherId":"14","spouseIds":["22"],"placeholder":false,"created":1700093600000},
+  {"id":"28","name":"黄静怡","gender":"female","fatherId":"16","motherId":"14","spouseIds":[],"placeholder":false,"created":1700097200000},
+  {"id":"29","name":"孙雅琴","gender":"female","fatherId":null,"motherId":null,"spouseIds":["17"],"placeholder":false,"created":1700100800000},
+  {"id":"30","name":"陈天佑","gender":"male","fatherId":"17","motherId":"29","spouseIds":[],"placeholder":false,"created":1700104400000},
+  {"id":"31","name":"陈心怡","gender":"female","fatherId":"17","motherId":"29","spouseIds":[],"placeholder":false,"created":1700108000000},
+  {"id":"32","name":"王承泽","gender":"male","fatherId":"25","motherId":"19","spouseIds":[],"placeholder":false,"created":1700111600000},
+  {"id":"33","name":"陈嘉禾","gender":"male","fatherId":"21","motherId":"26","spouseIds":[],"placeholder":false,"created":1700115200000},
+  {"id":"34","name":"陈一鸣","gender":"male","fatherId":"22","motherId":"27","spouseIds":[],"placeholder":false,"created":1700118800000},
+  {"id":"35","name":"赵思齐","gender":"male","fatherId":"24","motherId":"23","spouseIds":[],"placeholder":false,"created":1700122400000}
 ]};
+
 
 /* ---------------- 示例族谱载入 ---------------- */
 const DEMO_KEY='genealogy_demo_v1';
@@ -2575,7 +2538,7 @@ function loadDemo(silent){
   try{ localStorage.setItem(DEMO_KEY,'1'); }catch(e){}
   renderAll();
   updateUndoBtn();
-  msg('示例族谱：'+P.size+' 人 / 5 代 · 含多配偶、同父异母、同母异父、姑表婚与跨家族联姻');
+  msg('示例族谱：'+P.size+' 人 / 4 代 · 含多配偶、同父异母、同母异父、姑表婚与跨家族联姻');
 }
 load();
 setupEvents();
